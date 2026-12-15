@@ -1,6 +1,8 @@
 package com.example.octave_mobile
 
 import android.media.MediaScannerConnection
+import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -23,6 +25,36 @@ class MainActivity : AudioServiceActivity() {
     private val ytDlpInitialized = AtomicBoolean(false)
     private val ytDlpUpdatedOnce = AtomicBoolean(false)
     private val canceledIds = mutableSetOf<String>()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableHighRefreshRate()
+    }
+
+    private fun enableHighRefreshRate() {
+        try {
+            val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            } ?: return
+            val currentMode = currentDisplay.mode
+            val bestMode = currentDisplay.supportedModes
+                .filter {
+                    it.physicalWidth == currentMode.physicalWidth &&
+                        it.physicalHeight == currentMode.physicalHeight
+                }
+                .maxByOrNull { it.refreshRate } ?: return
+            val params = window.attributes
+            params.preferredDisplayModeId = bestMode.modeId
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                params.preferredRefreshRate = bestMode.refreshRate
+            }
+            window.attributes = params
+        } catch (_: Throwable) {
+        }
+    }
 
     private fun ensureYtDlpInit() {
         if (ytDlpInitialized.get()) return
