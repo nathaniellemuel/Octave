@@ -1,0 +1,54 @@
+name: octave_mobile
+description: "A Material You YouTube Music player for Android."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.5
+
+dependencies:
+  audio_service: ^0.18.19
+  cached_network_image: ^4.1.1
+  dynamic_color: ^2.1.0
+  file_picker: ^13.6.3
+  flutter:
+    sdk: flutter
+  flutter_inappwebview: ^6.1.5
+  flutter_svg: ^2.6.0
+  http: ^1.7.0
+  just_audio: ^0.10.6
+  path_provider: ^2.1.6
+  permission_handler: ^12.0.1
+  provider: ^6.1.6
+  shared_preferences: ^2.5.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.9.3
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/branding/
+    - assets/js/
+
+flutter_icons:
+  android: true
+  ios: false
+  image_path: "assets/branding/octave_black_1024.png"
+  adaptive_icon_background: "#000000"
+  adaptive_icon_foreground: "assets/branding/octave_foreground.png"
+  min_sdk_android: 24
+
+flutter_native_splash:
+  color: "#FFFFFF"
+  color_dark: "#1F1F1F"
+  image: "assets/branding/octave_splash.png"
+  android_12:
+    color: "#FFFFFF"
+    color_dark: "#1F1F1F"
+    image: "assets/branding/octave_splash.png"
+  ios: false
+  web: false

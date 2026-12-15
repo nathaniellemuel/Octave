@@ -1,0 +1,278 @@
+import 'dart:async';
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../core/innertube/music_repository.dart';
+import '../collection/collection_page.dart';
+import '../widgets/song_tile.dart';
+
+class SearchPage extends StatefulWidget {
+  const SearchPage({super.key, this.onViewDownloads});
+
+  final VoidCallback? onViewDownloads;
+
+  @override
+  State<SearchPage> createState() => _SearchPageState();
+}
+
+class _SearchPageState extends State<SearchPage> {
+  final TextEditingController _queryController = TextEditingController();
+  final FocusNode _focusNode = FocusNode();
+
+  SearchFilter _filter = SearchFilter.songs;
+  List<String> _suggestions = const [];
+  SearchResults? _results;
+  bool _loading = false;
+  bool _showSuggestions = false;
+  String? _error;
+  Timer? _debounce;
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _queryController.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String value) {
+    _debounce?.cancel();
+    if (value.trim().isEmpty) {
+      setState(() {
+        _suggestions = const [];
+        _showSuggestions = false;
+      });
+      return;
+    }
+    setState(() => _showSuggestions = true);
+    _debounce = Timer(const Duration(milliseconds: 300), () async {
+      try {
+        final list = await context.read<MusicRepository>().suggestions(value);
+        if (!mounted) return;
+        setState(() => _suggestions = list);
+      } catch (_) {}
+    });
+  }
+
+  Future<void> _submit(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return;
+    _queryController.text = trimmed;
+    _focusNode.unfocus();
+    setState(() {
+      _showSuggestions = false;
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final res = await context.read<MusicRepository>().search(trimmed, _filter);
+      if (!mounted) return;
+      setState(() {
+        _results = res;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  void _setFilter(SearchFilter filter) {
+    if (_filter == filter) return;
+    setState(() => _filter = filter);
+    if (_queryController.text.trim().isNotEmpty) {
+      _submit(_queryController.text);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Search'),
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: SearchBar(
+              controller: _queryController,
+              focusNode: _focusNode,
+              hintText: 'Search songs, albums, playlists',
+              leading: const Icon(Icons.search_rounded),
+              trailing: [
+                if (_queryController.text.isNotEmpty)
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: () {
+                      _queryController.clear();
+                      setState(() {
+                        _suggestions = const [];
+                        _results = null;
+                        _showSuggestions = false;
+                        _error = null;
+                      });
+                    },
+                  ),
+              ],
+              onChanged: _onChanged,
+              onSubmitted: _submit,
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label: const Text('Songs'),
+                  selected: _filter == SearchFilter.songs,
+                  onSelected: (_) => _setFilter(SearchFilter.songs),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('Albums'),
+                  selected: _filter == SearchFilter.albums,
+                  onSelected: (_) => _setFilter(SearchFilter.albums),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('Playlists'),
+                  selected: _filter == SearchFilter.playlists,
+                  onSelected: (_) => _setFilter(SearchFilter.playlists),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(child: _buildBody(theme)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(ThemeData theme) {
+    if (_showSuggestions && _suggestions.isNotEmpty) {
+      return ListView.builder(
+        itemCount: _suggestions.length,
+        itemBuilder: (ctx, i) {
+          final text = _suggestions[i];
+          return ListTile(
+            leading: const Icon(Icons.search_rounded),
+            title: Text(text),
+            trailing: const Icon(Icons.north_west_rounded, size: 18),
+            onTap: () => _submit(text),
+          );
+        },
+      );
+    }
+
+    if (_loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('Search failed: $_error', textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton.tonal(
+                onPressed: () => _submit(_queryController.text),
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final results = _results;
+    if (results == null) {
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.graphic_eq_rounded,
+              size: 56,
+              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Search music',
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (results.isEmpty) {
+      return const Center(child: Text('No results found'));
+    }
+
+    if (_filter == SearchFilter.songs) {
+      return ListView.builder(
+        padding: const EdgeInsets.only(bottom: 100),
+        itemCount: results.songs.length,
+        itemBuilder: (ctx, i) => SongTile(
+          song: results.songs[i],
+          onViewDownloads: widget.onViewDownloads,
+        ),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.only(bottom: 100),
+      itemCount: results.collections.length,
+      itemBuilder: (ctx, i) {
+        final col = results.collections[i];
+        return ListTile(
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => CollectionPage(
+                  collection: col,
+                  onViewDownloads: widget.onViewDownloads,
+                ),
+              ),
+            );
+          },
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: CachedNetworkImage(
+              imageUrl: col.thumbnailUrl.isNotEmpty
+                  ? col.thumbnailUrl
+                  : col.highResThumb,
+              width: 52,
+              height: 52,
+              fit: BoxFit.cover,
+              errorWidget: (c, u, e) => Container(
+                width: 52,
+                height: 52,
+                color: theme.colorScheme.surfaceContainerHighest,
+                child: const Icon(Icons.album_rounded),
+              ),
+            ),
+          ),
+          title: Text(col.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(
+            col.subtitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded),
+        );
+      },
+    );
+  }
+}

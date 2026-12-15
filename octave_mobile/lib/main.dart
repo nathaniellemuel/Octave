@@ -1,0 +1,52 @@
+import 'package:audio_service/audio_service.dart';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'app.dart';
+import 'core/download/download_manager.dart';
+import 'core/engine/youtube_engine.dart';
+import 'core/innertube/music_repository.dart';
+import 'core/innertube/transport.dart';
+import 'core/library/liked_songs_controller.dart';
+import 'core/player/audio_handler.dart';
+import 'core/player/player_controller.dart';
+import 'core/settings/settings_controller.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  final settings = SettingsController();
+  await settings.load();
+
+  final engine = YouTubeEngine();
+  final transport = WebViewTransport(engine);
+  final repository = MusicRepository(transport);
+  final player = PlayerController(engine, repository);
+  final downloads = DownloadManager(settings, engine: engine);
+  await downloads.loadCompleted();
+  final likedSongs = LikedSongsController();
+  await likedSongs.load();
+
+  await AudioService.init(
+    builder: () => OctaveAudioHandler(player),
+    config: const AudioServiceConfig(
+      androidNotificationChannelId: 'com.octave.music.audio',
+      androidNotificationChannelName: 'Octave playback',
+      androidNotificationOngoing: true,
+      androidStopForegroundOnPause: true,
+    ),
+  );
+
+  runApp(
+    MultiProvider(
+      providers: [
+        ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: engine),
+        Provider.value(value: repository),
+        ChangeNotifierProvider.value(value: player),
+        ChangeNotifierProvider.value(value: downloads),
+        ChangeNotifierProvider.value(value: likedSongs),
+      ],
+      child: const OctaveApp(),
+    ),
+  );
+}

@@ -1,0 +1,122 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:octave_mobile/core/download/download_manager.dart';
+import 'package:octave_mobile/core/engine/youtube_engine.dart';
+import 'package:octave_mobile/core/innertube/music_repository.dart';
+import 'package:octave_mobile/core/innertube/transport.dart';
+import 'package:octave_mobile/core/library/liked_songs_controller.dart';
+import 'package:octave_mobile/core/models/music_models.dart';
+import 'package:octave_mobile/core/player/player_controller.dart';
+import 'package:octave_mobile/core/settings/settings_controller.dart';
+import 'package:octave_mobile/theme/app_theme.dart';
+import 'package:octave_mobile/ui/home/home_page.dart';
+import 'package:provider/provider.dart';
+
+class _StubTransport implements InnerTubeTransport {
+  @override
+  Future<Map<String, dynamic>> post(
+    String endpoint,
+    Map<String, dynamic> body,
+  ) async => {};
+}
+
+class _StubMusicRepository extends MusicRepository {
+  _StubMusicRepository() : super(_StubTransport());
+
+  @override
+  Future<HomeFeed> homeFeed({
+    String? moodParams,
+    bool forceRefresh = false,
+  }) async {
+    final songs = List.generate(
+      12,
+      (i) => Song(
+        videoId: 'vid_$i',
+        title: 'A Very Long Track Title Number $i That Should Truncate Cleanly',
+        artist: 'Artist Name $i',
+        duration: const Duration(minutes: 3, seconds: 42),
+        thumbnailUrl: '',
+      ),
+    );
+    final collections = List.generate(
+      6,
+      (i) => MusicCollection(
+        browseId: 'MPRE_$i',
+        title: 'Album Collection Title $i Across Two Lines',
+        subtitle: 'Album • Artist $i',
+        thumbnailUrl: '',
+        type: CollectionType.album,
+      ),
+    );
+    return HomeFeed(
+      chips: const [
+        HomeChip(title: 'Relax', browseId: 'FEmusic_home', params: 'p1'),
+        HomeChip(title: 'Energize', browseId: 'FEmusic_home', params: 'p2'),
+        HomeChip(title: 'Focus', browseId: 'FEmusic_home', params: 'p3'),
+      ],
+      sections: [
+        HomeSection(title: 'Trending', items: songs),
+        HomeSection(title: 'New albums & singles', items: collections),
+      ],
+    );
+  }
+}
+
+void main() {
+  Future<void> pumpHome(WidgetTester tester, double textScale) async {
+    final settings = SettingsController();
+    final engine = YouTubeEngine();
+    final repo = _StubMusicRepository();
+    final player = PlayerController(engine, repo);
+    final downloads = DownloadManager(settings, engine: engine);
+    final liked = LikedSongsController();
+
+    tester.view.physicalSize = const Size(360, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      player.dispose();
+      engine.dispose();
+    });
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: engine),
+          Provider<MusicRepository>.value(value: repo),
+          ChangeNotifierProvider.value(value: player),
+          ChangeNotifierProvider.value(value: downloads),
+          ChangeNotifierProvider.value(value: liked),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.build(
+            brightness: Brightness.light,
+            useDynamicColor: false,
+          ),
+          builder: (ctx, child) => MediaQuery(
+            data: MediaQuery.of(ctx).copyWith(
+              textScaler: TextScaler.linear(textScale),
+            ),
+            child: child!,
+          ),
+          home: const HomePage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('HomePage renders without overflow at 1.0x text scale', (tester) async {
+    await pumpHome(tester, 1.0);
+    expect(find.text('Trending'), findsOneWidget);
+    expect(find.text('New albums & singles'), findsOneWidget);
+  });
+
+  testWidgets('HomePage renders without overflow at 1.2x text scale', (tester) async {
+    await pumpHome(tester, 1.2);
+    expect(find.text('Trending'), findsOneWidget);
+    expect(find.text('New albums & singles'), findsOneWidget);
+  });
+}
