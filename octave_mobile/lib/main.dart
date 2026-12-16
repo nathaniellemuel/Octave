@@ -7,9 +7,12 @@ import 'core/engine/youtube_engine.dart';
 import 'core/innertube/music_repository.dart';
 import 'core/innertube/transport.dart';
 import 'core/library/liked_songs_controller.dart';
+import 'core/library/playlists_controller.dart';
 import 'core/player/audio_handler.dart';
 import 'core/player/player_controller.dart';
+import 'core/search/search_history_controller.dart';
 import 'core/settings/settings_controller.dart';
+import 'core/stats/listening_stats_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,14 +20,21 @@ Future<void> main() async {
   final settings = SettingsController();
   await settings.load();
 
+  final stats = ListeningStatsController();
+  await stats.load();
+
   final engine = YouTubeEngine();
   final transport = WebViewTransport(engine);
   final repository = MusicRepository(transport);
-  final player = PlayerController(engine, repository);
+  final player = PlayerController(engine, repository, stats: stats);
   final downloads = DownloadManager(settings, engine: engine);
   await downloads.loadCompleted();
   final likedSongs = LikedSongsController();
   await likedSongs.load();
+  final playlists = PlaylistsController();
+  await playlists.load();
+  final searchHistory = SearchHistoryController();
+  await searchHistory.load();
 
   await AudioService.init(
     builder: () => OctaveAudioHandler(player),
@@ -40,11 +50,14 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         ChangeNotifierProvider.value(value: settings),
+        ChangeNotifierProvider.value(value: stats),
         ChangeNotifierProvider.value(value: engine),
         Provider.value(value: repository),
         ChangeNotifierProvider.value(value: player),
         ChangeNotifierProvider.value(value: downloads),
         ChangeNotifierProvider.value(value: likedSongs),
+        ChangeNotifierProvider.value(value: playlists),
+        ChangeNotifierProvider.value(value: searchHistory),
       ],
       child: const OctaveApp(),
     ),

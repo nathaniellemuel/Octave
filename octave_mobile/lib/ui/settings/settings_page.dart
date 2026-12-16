@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/download/storage_helper.dart';
 import '../../core/settings/settings_controller.dart';
+import '../../core/stats/listening_stats_controller.dart';
+import '../stats/stats_page.dart';
 import '../widgets/octave_logo.dart';
 
 class SettingsPage extends StatelessWidget {
@@ -31,6 +33,11 @@ class SettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final settings = context.watch<SettingsController>();
+    final stats = context.watch<ListeningStatsController>();
+    final totalPlays = stats.totalPlays(StatsRange.allTime);
+    final totalTime = ListeningStatsController.formatDuration(
+      stats.totalSeconds(StatsRange.allTime),
+    );
 
     return Scaffold(
       appBar: AppBar(
@@ -76,13 +83,86 @@ class SettingsPage extends StatelessWidget {
                   const SizedBox(height: 8),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
+                    title: const Text('Pure black'),
+                    subtitle: const Text('Use true AMOLED black in dark mode'),
+                    value: settings.pureBlack,
+                    onChanged: settings.setPureBlack,
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
                     title: const Text('Dynamic color (Material You)'),
                     subtitle: const Text('Match wallpaper palette when supported'),
                     value: settings.dynamicColor,
                     onChanged: settings.setDynamicColor,
                   ),
+                  const SizedBox(height: 6),
+                  Text('Theme color', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    height: 44,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: SettingsController.themeColors.length,
+                      separatorBuilder: (c, i) => const SizedBox(width: 10),
+                      itemBuilder: (c, i) {
+                        final preset = SettingsController.themeColors[i];
+                        final selected = !settings.dynamicColor &&
+                            settings.themeColorValue == preset.color;
+                        return Tooltip(
+                          message: preset.name,
+                          child: InkWell(
+                            customBorder: const CircleBorder(),
+                            onTap: () => settings.setThemeColor(preset.color),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              width: 40,
+                              height: 40,
+                              decoration: BoxDecoration(
+                                color: Color(preset.color),
+                                shape: BoxShape.circle,
+                                border: selected
+                                    ? Border.all(
+                                        color: theme.colorScheme.onSurface,
+                                        width: 2.5,
+                                      )
+                                    : null,
+                              ),
+                              child: selected
+                                  ? const Icon(
+                                      Icons.check_rounded,
+                                      color: Colors.white,
+                                      size: 20,
+                                    )
+                                  : null,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          _SectionHeader(title: 'Listening', theme: theme),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.bar_chart_rounded),
+              title: const Text('Statistics'),
+              subtitle: Text(
+                totalPlays > 0
+                    ? '$totalPlays plays • $totalTime listened'
+                    : 'View top songs, artists, and Wrapped',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const StatsPage(),
+                  ),
+                );
+              },
             ),
           ),
           const SizedBox(height: 20),
@@ -145,16 +225,16 @@ class SettingsPage extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           _SectionHeader(title: 'About', theme: theme),
-          Card(
+          const Card(
             child: Column(
               children: [
-                const ListTile(
+                ListTile(
                   leading: OctaveLogo(size: 36),
                   title: Text('Octave'),
-                  subtitle: Text('Version 0.1.0 • Powered by YouTube Music'),
+                  subtitle: Text('Version 0.2.0 • Powered by YouTube Music'),
                 ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                const ListTile(
+                Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
                   leading: Icon(Icons.code_rounded),
                   title: Text('Developed by Nathaniel Lemuel Chandra'),
                   subtitle: Text('© 2026'),

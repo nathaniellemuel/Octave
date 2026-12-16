@@ -151,4 +151,15 @@ class MusicRepository {
     });
     return YtmParser.parseRadio(json);
   }
+
+  Future<String?> lyrics(String videoId) async {
+    final nextJson = await _transport.post('next', {
+      'videoId': videoId,
+      'isAudioOnly': true,
+    });
+    final browseId = YtmParser.parseLyricsBrowseId(nextJson);
+    if (browseId == null || browseId.isEmpty) return null;
+    final browseJson = await _transport.post('browse', {'browseId': browseId});
+    return YtmParser.parsePlainLyrics(browseJson);
+  }
 }

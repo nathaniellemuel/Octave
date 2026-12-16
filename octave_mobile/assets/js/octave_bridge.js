@@ -338,9 +338,17 @@
     var events = ['play', 'pause', 'ended', 'waiting', 'playing', 'loadedmetadata'];
     events.forEach(function(ev) {
       video.addEventListener(ev, function() {
-        if (ev === 'loadedmetadata') {
+        if (ev === 'play' || ev === 'playing') {
+          if (window.__octaveWant && video.currentTime > 0.25) {
+            window.__octaveWant.hasStarted = true;
+          }
+        } else if (ev === 'pause') {
+          if (window.__octaveWant && window.__octaveWant.hasStarted) {
+            window.__octaveWant.wantPlay = false;
+          }
+        } else if (ev === 'loadedmetadata') {
           var want = window.__octaveWant;
-          if (want && want.playing) {
+          if (want && want.wantPlay && !want.hasStarted) {
             try {
               var p = video.play();
               if (p && typeof p.catch === 'function') p.catch(function() {});
@@ -391,8 +399,13 @@
       attachVideoListeners(video);
 
       var want = window.__octaveWant;
-      if (want && want.playing && video.paused && !video.ended && video.readyState >= 2) {
-        var curId = getCurrentVideoId();
+      var curId = getCurrentVideoId();
+      if (want && !video.paused && !video.ended && video.currentTime > 0.25) {
+        if (!want.id || curId === want.id) {
+          want.hasStarted = true;
+        }
+      }
+      if (want && want.wantPlay && !want.hasStarted && video.paused && !video.ended && video.readyState >= 2) {
         if (!want.id || curId === want.id) {
           try {
             var p = video.play();
@@ -431,7 +444,7 @@
     },
 
     play: function(videoId) {
-      window.__octaveWant = { id: videoId, playing: true };
+      window.__octaveWant = { id: videoId, wantPlay: true, hasStarted: false };
       var mp = getMoviePlayer();
       if (mp && typeof mp.loadVideoById === 'function') {
         try {
@@ -444,9 +457,7 @@
     },
 
     pause: function() {
-      if (window.__octaveWant) {
-        window.__octaveWant.playing = false;
-      }
+      window.__octaveWant = { id: getCurrentVideoId(), wantPlay: false, hasStarted: true };
       var video = getVideo();
       if (video) {
         try { video.pause(); } catch (e) {}
@@ -455,11 +466,7 @@
     },
 
     resume: function() {
-      if (!window.__octaveWant) {
-        window.__octaveWant = { id: getCurrentVideoId(), playing: true };
-      } else {
-        window.__octaveWant.playing = true;
-      }
+      window.__octaveWant = { id: getCurrentVideoId(), wantPlay: true, hasStarted: true };
       var video = getVideo();
       if (video) {
         try {

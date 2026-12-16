@@ -1,10 +1,15 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import '../../core/download/download_manager.dart';
+import '../../core/innertube/music_repository.dart';
 import '../../core/library/liked_songs_controller.dart';
+import '../../core/lyrics/lyrics_service.dart';
+import '../../core/models/music_models.dart';
 import '../../core/player/player_controller.dart';
 import '../widgets/download_action.dart';
+import '../widgets/playlist_sheets.dart';
 import 'queue_sheet.dart';
 
 class NowPlayingPage extends StatefulWidget {
@@ -18,6 +23,65 @@ class NowPlayingPage extends StatefulWidget {
 
 class _NowPlayingPageState extends State<NowPlayingPage> {
   double? _dragValue;
+  bool _showLyrics = false;
+  String? _lyricsVideoId;
+  bool _lyricsLoading = false;
+  LyricsResult? _lyricsResult;
+  List<GlobalKey> _lyricLineKeys = const [];
+  DateTime? _manualScrollUntil;
+  int _lastScrolledLine = -1;
+  final ScrollController _lyricsScrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _lyricsScrollController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _ensureLyrics(Song song) async {
+    if (_lyricsVideoId == song.videoId && (_lyricsLoading || _lyricsResult != null)) {
+      return;
+    }
+    setState(() {
+      _lyricsVideoId = song.videoId;
+      _lyricsLoading = true;
+      _lyricsResult = null;
+      _lyricLineKeys = const [];
+      _lastScrolledLine = -1;
+    });
+    final repo = context.read<MusicRepository>();
+    final res = await LyricsService.fetchLyrics(song, repo);
+    if (!mounted || _lyricsVideoId != song.videoId) return;
+    setState(() {
+      _lyricsResult = res;
+      _lyricLineKeys = List.generate(
+        res?.lines.length ?? 0,
+        (_) => GlobalKey(),
+      );
+      _lyricsLoading = false;
+    });
+  }
+
+  void _syncScroll(int activeIndex) {
+    if (activeIndex < 0 ||
+        activeIndex >= _lyricLineKeys.length ||
+        activeIndex == _lastScrolledLine) {
+      return;
+    }
+    _lastScrolledLine = activeIndex;
+    if (_manualScrollUntil != null &&
+        DateTime.now().isBefore(_manualScrollUntil!)) {
+      return;
+    }
+    final lineContext = _lyricLineKeys[activeIndex].currentContext;
+    if (lineContext == null) return;
+    Scrollable.ensureVisible(
+      lineContext,
+      alignment: 0.35,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeOutCubic,
+    );
+  }
 
   String _format(Duration d) {
     final totalSec = d.inSeconds.clamp(0, 86400);
@@ -39,6 +103,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         appBar: AppBar(),
         body: const Center(child: Text('Nothing playing')),
       );
+    }
+
+    if (_showLyrics && _lyricsVideoId != song.videoId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureLyrics(song);
+      });
     }
 
     final durationMs = player.duration.inMilliseconds.toDouble();
@@ -89,34 +159,52 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
             children: [
-              const Spacer(),
-              AspectRatio(
-                aspectRatio: 1,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 340),
-                  child: Hero(
-                    tag: 'artwork-${song.videoId}',
-                    child: Material(
-                      elevation: 6,
-                      borderRadius: BorderRadius.circular(24),
-                      clipBehavior: Clip.antiAlias,
-                      child: CachedNetworkImage(
-                        imageUrl: song.highResThumb,
-                        fit: BoxFit.cover,
-                        placeholder: (ctx, url) => Container(
-                          color: theme.colorScheme.surfaceContainerHighest,
-                          child: const Icon(Icons.music_note_rounded, size: 72),
+              const SizedBox(height: 8),
+              Expanded(
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 280),
+                  child: _showLyrics
+                      ? _buildLyricsPanel(theme, player)
+                      : Center(
+                          key: ValueKey('art-${song.videoId}'),
+                          child: AspectRatio(
+                            aspectRatio: 1,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 340),
+                              child: Hero(
+                                tag: 'artwork-${song.videoId}',
+                                child: Material(
+                                  elevation: 6,
+                                  borderRadius: BorderRadius.circular(24),
+                                  clipBehavior: Clip.antiAlias,
+                                  child: CachedNetworkImage(
+                                    imageUrl: song.highResThumb,
+                                    fit: BoxFit.cover,
+                                    placeholder: (ctx, url) => Container(
+                                      color: theme
+                                          .colorScheme.surfaceContainerHighest,
+                                      child: const Icon(
+                                        Icons.music_note_rounded,
+                                        size: 72,
+                                      ),
+                                    ),
+                                    errorWidget: (ctx, url, err) => Container(
+                                      color: theme
+                                          .colorScheme.surfaceContainerHighest,
+                                      child: const Icon(
+                                        Icons.music_note_rounded,
+                                        size: 72,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
-                        errorWidget: (ctx, url, err) => Container(
-                          color: theme.colorScheme.surfaceContainerHighest,
-                          child: const Icon(Icons.music_note_rounded, size: 72),
-                        ),
-                      ),
-                    ),
-                  ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
               if (player.ad)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),
@@ -192,11 +280,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   ),
                 ],
               ),
-              const SizedBox(height: 18),
+              const SizedBox(height: 14),
               SliderTheme(
                 data: SliderTheme.of(context).copyWith(
                   trackHeight: 4,
-                  thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
+                  thumbShape:
+                      const RoundSliderThumbShape(enabledThumbRadius: 7),
                 ),
                 child: Slider(
                   value: durationMs > 0 ? positionMs : 0,
@@ -232,7 +321,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   ],
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 10),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -298,7 +387,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
@@ -320,6 +409,22 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                         },
                       ),
                     ),
+                  IconButton.filledTonal(
+                    tooltip: _showLyrics ? 'Hide lyrics' : 'Lyrics',
+                    icon: Icon(
+                      Icons.lyrics_rounded,
+                      color: _showLyrics ? theme.colorScheme.primary : null,
+                    ),
+                    onPressed: () {
+                      setState(() => _showLyrics = !_showLyrics);
+                      if (_showLyrics) _ensureLyrics(song);
+                    },
+                  ),
+                  IconButton.filledTonal(
+                    tooltip: 'Add to playlist',
+                    icon: const Icon(Icons.playlist_add_rounded),
+                    onPressed: () => showAddToPlaylistSheet(context, [song]),
+                  ),
                   FilledButton.tonalIcon(
                     onPressed: () => _openQueue(context),
                     icon: const Icon(Icons.queue_music_rounded),
@@ -327,10 +432,148 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                   ),
                 ],
               ),
-              const Spacer(),
+              const SizedBox(height: 16),
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildLyricsPanel(ThemeData theme, PlayerController player) {
+    final cs = theme.colorScheme;
+    if (_lyricsLoading) {
+      return const Center(
+        key: ValueKey('lyrics-loading'),
+        child: CircularProgressIndicator(),
+      );
+    }
+    final res = _lyricsResult;
+    if (res == null || res.lines.isEmpty) {
+      return Center(
+        key: const ValueKey('lyrics-empty'),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.lyrics_outlined,
+              size: 48,
+              color: cs.onSurfaceVariant.withValues(alpha: 0.6),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'No lyrics available',
+              style: theme.textTheme.titleMedium?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final activeIdx = res.activeIndexAt(player.position);
+    if (res.isSynced && activeIdx >= 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncScroll(activeIdx);
+      });
+    }
+
+    return Container(
+      key: ValueKey('lyrics-${_lyricsVideoId ?? ''}'),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: cs.surfaceContainerLow.withValues(alpha: 0.72),
+        borderRadius: BorderRadius.circular(24),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  res.isSynced ? 'Synced lyrics' : 'Lyrics',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: cs.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  res.source,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: cs.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: NotificationListener<UserScrollNotification>(
+              onNotification: (notification) {
+                if (notification.direction != ScrollDirection.idle) {
+                  _manualScrollUntil =
+                      DateTime.now().add(const Duration(seconds: 3));
+                }
+                return false;
+              },
+              child: SingleChildScrollView(
+                controller: _lyricsScrollController,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 36),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (int i = 0; i < res.lines.length; i++)
+                      Builder(
+                        builder: (ctx) {
+                          final line = res.lines[i];
+                          final isActive = res.isSynced && i == activeIdx;
+                          return InkWell(
+                            key: i < _lyricLineKeys.length
+                                ? _lyricLineKeys[i]
+                                : null,
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: line.timestamp != null
+                                ? () {
+                                    _manualScrollUntil = null;
+                                    player.seek(line.timestamp!);
+                                  }
+                                : null,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 8,
+                                horizontal: 4,
+                              ),
+                              child: AnimatedDefaultTextStyle(
+                                duration: const Duration(milliseconds: 220),
+                                style: (isActive
+                                        ? theme.textTheme.titleLarge
+                                        : theme.textTheme.titleMedium)!
+                                    .copyWith(
+                                  fontWeight: isActive
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  color: !res.isSynced || isActive
+                                      ? cs.onSurface
+                                      : cs.onSurfaceVariant
+                                          .withValues(alpha: 0.55),
+                                  height: 1.35,
+                                ),
+                                child: Text(line.text),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

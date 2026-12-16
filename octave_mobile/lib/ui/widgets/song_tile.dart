@@ -6,6 +6,7 @@ import '../../core/library/liked_songs_controller.dart';
 import '../../core/models/music_models.dart';
 import '../../core/player/player_controller.dart';
 import 'download_action.dart';
+import 'playlist_sheets.dart';
 
 class SongTile extends StatelessWidget {
   const SongTile({
@@ -15,6 +16,8 @@ class SongTile extends StatelessWidget {
     this.onViewDownloads,
     this.showIndex,
     this.compact = false,
+    this.minimalTrailing = false,
+    this.playlistId,
   });
 
   final Song song;
@@ -22,6 +25,8 @@ class SongTile extends StatelessWidget {
   final VoidCallback? onViewDownloads;
   final int? showIndex;
   final bool compact;
+  final bool minimalTrailing;
+  final String? playlistId;
 
   @override
   Widget build(BuildContext context) {
@@ -107,126 +112,77 @@ class SongTile extends StatelessWidget {
           color: theme.colorScheme.onSurfaceVariant,
         ),
       ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            tooltip: isLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs',
-            visualDensity: VisualDensity.compact,
-            constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-            padding: EdgeInsets.zero,
-            icon: Icon(
-              isLiked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-              size: 20,
-              color: isLiked
-                  ? theme.colorScheme.primary
-                  : theme.colorScheme.onSurfaceVariant,
-            ),
-            onPressed: () async {
-              final nowLiked = await likedSongs.toggle(song);
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    nowLiked
-                        ? 'Added "${song.title}" to Liked Songs'
-                        : 'Removed "${song.title}" from Liked Songs',
-                  ),
-                ),
-              );
-            },
-          ),
-          _DownloadIndicator(
-            task: task,
-            onDownload: () => triggerSongDownload(
-              context,
-              song,
-              onViewDownloads: onViewDownloads,
-            ),
-          ),
-          PopupMenuButton<String>(
-            padding: EdgeInsets.zero,
-            constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-            icon: const Icon(Icons.more_vert_rounded, size: 20),
-            onSelected: (value) async {
-              switch (value) {
-                case 'next':
-                  player.playNext(song);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Playing "${song.title}" next')),
-                  );
-                case 'queue':
-                  player.addToQueue(song);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Added "${song.title}" to queue')),
-                  );
-                case 'like':
-                  final nowLiked = await likedSongs.toggle(song);
-                  if (!context.mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        nowLiked
-                            ? 'Added "${song.title}" to Liked Songs'
-                            : 'Removed "${song.title}" from Liked Songs',
-                      ),
-                    ),
-                  );
-                case 'download':
-                  triggerSongDownload(
-                    context,
-                    song,
-                    onViewDownloads: onViewDownloads,
-                  );
-              }
-            },
-            itemBuilder: (ctx) => [
-              const PopupMenuItem(
-                value: 'next',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.queue_play_next_rounded),
-                  title: Text('Play next'),
-                ),
+      trailing: minimalTrailing
+          ? IconButton(
+              tooltip: 'More options',
+              visualDensity: VisualDensity.compact,
+              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+              padding: EdgeInsets.zero,
+              icon: const Icon(Icons.more_vert_rounded, size: 20),
+              onPressed: () => showSongOptionsSheet(
+                context,
+                song,
+                onViewDownloads: onViewDownloads,
+                playlistId: playlistId,
               ),
-              const PopupMenuItem(
-                value: 'queue',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.add_to_queue_rounded),
-                  title: Text('Add to queue'),
-                ),
-              ),
-              PopupMenuItem(
-                value: 'like',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(
+            )
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip:
+                      isLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs',
+                  visualDensity: VisualDensity.compact,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 34, height: 34),
+                  padding: EdgeInsets.zero,
+                  icon: Icon(
                     isLiked
                         ? Icons.favorite_rounded
                         : Icons.favorite_border_rounded,
+                    size: 20,
+                    color: isLiked
+                        ? theme.colorScheme.primary
+                        : theme.colorScheme.onSurfaceVariant,
                   ),
-                  title: Text(
-                    isLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs',
+                  onPressed: () async {
+                    final nowLiked = await likedSongs.toggle(song);
+                    if (!context.mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          nowLiked
+                              ? 'Added "${song.title}" to Liked Songs'
+                              : 'Removed "${song.title}" from Liked Songs',
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                _DownloadIndicator(
+                  task: task,
+                  onDownload: () => triggerSongDownload(
+                    context,
+                    song,
+                    onViewDownloads: onViewDownloads,
                   ),
                 ),
-              ),
-              const PopupMenuItem(
-                value: 'download',
-                child: ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.download_rounded),
-                  title: Text('Download'),
+                IconButton(
+                  tooltip: 'More options',
+                  visualDensity: VisualDensity.compact,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 34, height: 34),
+                  padding: EdgeInsets.zero,
+                  icon: const Icon(Icons.more_vert_rounded, size: 20),
+                  onPressed: () => showSongOptionsSheet(
+                    context,
+                    song,
+                    onViewDownloads: onViewDownloads,
+                    playlistId: playlistId,
+                  ),
                 ),
-              ),
-            ],
-          ),
-        ],
-      ),
+              ],
+            ),
     );
   }
 }

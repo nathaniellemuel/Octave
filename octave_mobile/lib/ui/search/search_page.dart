@@ -3,6 +3,8 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/innertube/music_repository.dart';
+import '../../core/player/player_controller.dart';
+import '../../core/search/search_history_controller.dart';
 import '../collection/collection_page.dart';
 import '../widgets/song_tile.dart';
 
@@ -59,13 +61,15 @@ class _SearchPageState extends State<SearchPage> {
     if (trimmed.isEmpty) return;
     _queryController.text = trimmed;
     _focusNode.unfocus();
+    unawaited(context.read<SearchHistoryController>().add(trimmed));
     setState(() {
       _showSuggestions = false;
       _loading = true;
       _error = null;
     });
     try {
-      final res = await context.read<MusicRepository>().search(trimmed, _filter);
+      final res =
+          await context.read<MusicRepository>().search(trimmed, _filter);
       if (!mounted) return;
       setState(() {
         _results = res;
@@ -102,7 +106,7 @@ class _SearchPageState extends State<SearchPage> {
             child: SearchBar(
               controller: _queryController,
               focusNode: _focusNode,
-              hintText: 'Search songs, albums, playlists',
+              hintText: 'Search songs, artists, albums',
               leading: const Icon(Icons.search_rounded),
               trailing: [
                 if (_queryController.text.isNotEmpty)
@@ -163,7 +167,16 @@ class _SearchPageState extends State<SearchPage> {
           return ListTile(
             leading: const Icon(Icons.search_rounded),
             title: Text(text),
-            trailing: const Icon(Icons.north_west_rounded, size: 18),
+            trailing: IconButton(
+              icon: const Icon(Icons.north_west_rounded, size: 18),
+              onPressed: () {
+                _queryController.text = text;
+                _queryController.selection = TextSelection.fromPosition(
+                  TextPosition(offset: text.length),
+                );
+                _onChanged(text);
+              },
+            ),
             onTap: () => _submit(text),
           );
         },
@@ -195,6 +208,158 @@ class _SearchPageState extends State<SearchPage> {
 
     final results = _results;
     if (results == null) {
+      final history = context.watch<SearchHistoryController>();
+      final recentSongs = history.recentSongs;
+      final recentQueries = history.queries;
+      if (recentSongs.isNotEmpty || recentQueries.isNotEmpty) {
+        final player = context.read<PlayerController>();
+        return ListView(
+          padding: const EdgeInsets.only(bottom: 108),
+          children: [
+            if (recentSongs.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'From recent searches',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Clear recent songs',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: history.clearRecentSongs,
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                height: 186,
+                child: ListView.separated(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  scrollDirection: Axis.horizontal,
+                  itemCount: recentSongs.length,
+                  separatorBuilder: (c, i) => const SizedBox(width: 12),
+                  itemBuilder: (ctx, i) {
+                    final song = recentSongs[i];
+                    return SizedBox(
+                      width: 128,
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(14),
+                        onTap: () {
+                          unawaited(history.addRecentSong(song));
+                          player.playSong(song);
+                        },
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: CachedNetworkImage(
+                                imageUrl: song.highResThumb.isNotEmpty
+                                    ? song.highResThumb
+                                    : song.thumbnailUrl,
+                                width: 128,
+                                height: 128,
+                                fit: BoxFit.cover,
+                                errorWidget: (c, u, e) => Container(
+                                  width: 128,
+                                  height: 128,
+                                  color: theme.colorScheme.surfaceContainerHighest,
+                                  child: const Icon(Icons.music_note_rounded),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              song.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              song.artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (recentQueries.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Recent searches',
+                        style: theme.textTheme.titleLarge?.copyWith(
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Clear recent searches',
+                      icon: const Icon(Icons.close_rounded),
+                      onPressed: history.clear,
+                    ),
+                  ],
+                ),
+              ),
+              for (final q in recentQueries)
+                Dismissible(
+                  key: ValueKey('recent-query-$q'),
+                  direction: DismissDirection.endToStart,
+                  onDismissed: (_) => history.remove(q),
+                  background: Container(
+                    color: theme.colorScheme.errorContainer,
+                    alignment: Alignment.centerRight,
+                    padding: const EdgeInsets.only(right: 20),
+                    child: Icon(
+                      Icons.delete_outline_rounded,
+                      color: theme.colorScheme.onErrorContainer,
+                    ),
+                  ),
+                  child: ListTile(
+                    leading: const Icon(Icons.history_rounded),
+                    title: Text(q, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    onTap: () => _submit(q),
+                    trailing: IconButton(
+                      tooltip: 'Insert query',
+                      icon: const Icon(Icons.north_west_rounded, size: 18),
+                      onPressed: () {
+                        _queryController.text = q;
+                        _queryController.selection = TextSelection.fromPosition(
+                          TextPosition(offset: q.length),
+                        );
+                        _focusNode.requestFocus();
+                        _onChanged(q);
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        );
+      }
+
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -221,13 +386,22 @@ class _SearchPageState extends State<SearchPage> {
     }
 
     if (_filter == SearchFilter.songs) {
+      final history = context.read<SearchHistoryController>();
+      final player = context.read<PlayerController>();
       return ListView.builder(
         padding: const EdgeInsets.only(bottom: 100),
         itemCount: results.songs.length,
-        itemBuilder: (ctx, i) => SongTile(
-          song: results.songs[i],
-          onViewDownloads: widget.onViewDownloads,
-        ),
+        itemBuilder: (ctx, i) {
+          final song = results.songs[i];
+          return SongTile(
+            song: song,
+            onViewDownloads: widget.onViewDownloads,
+            onTap: () {
+              unawaited(history.addRecentSong(song));
+              player.playSong(song);
+            },
+          );
+        },
       );
     }
 

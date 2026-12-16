@@ -1,16 +1,22 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math';
+import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart' as ja;
 import '../engine/youtube_engine.dart';
 import '../innertube/music_repository.dart';
 import '../models/music_models.dart';
+import '../stats/listening_stats_controller.dart';
 
 enum PlayerRepeatMode { off, all, one }
 
 class PlayerController extends ChangeNotifier {
-  PlayerController(this._engine, this._repository) {
+  PlayerController(
+    this._engine,
+    this._repository, {
+    this.stats,
+  }) {
     _engineSub = _engine.states.listen(_onEngineState);
     _localPosSub = _localPlayer.positionStream.listen((pos) {
       if (!_playingLocal) return;
@@ -27,23 +33,33 @@ class PlayerController extends ChangeNotifier {
       _playing = state.playing;
       _buffering = state.processingState == ja.ProcessingState.loading ||
           state.processingState == ja.ProcessingState.buffering;
-      if (state.processingState == ja.ProcessingState.completed && !_handlingEnd) {
+      if (state.playing) {
+        _markPlayStarted();
+      } else {
+        _flushListenedTime();
+      }
+      if (state.processingState == ja.ProcessingState.completed &&
+          !_handlingEnd) {
         _handlingEnd = true;
         unawaited(_advance());
       }
       _emit();
     });
+    unawaited(_initAudioSession());
   }
 
   final YouTubeEngine _engine;
   final MusicRepository _repository;
+  final ListeningStatsController? stats;
   final ja.AudioPlayer _localPlayer = ja.AudioPlayer();
 
+  StreamSubscription<void>? _noisySub;
   StreamSubscription<EngineState>? _engineSub;
   StreamSubscription<Duration>? _localPosSub;
   StreamSubscription<Duration?>? _localDurSub;
   StreamSubscription<ja.PlayerState>? _localStateSub;
-  final StreamController<void> _changeStream = StreamController<void>.broadcast();
+  final StreamController<void> _changeStream =
+      StreamController<void>.broadcast();
 
   final List<Song> _queue = [];
   int _index = -1;
@@ -57,6 +73,9 @@ class PlayerController extends ChangeNotifier {
   PlayerRepeatMode _repeatMode = PlayerRepeatMode.off;
   bool _fetchingRadio = false;
   bool _handlingEnd = false;
+
+  String? _recordedPlayVideoId;
+  DateTime? _playSegmentStartedAt;
 
   List<Song> get queue => List.unmodifiable(_queue);
   int get index => _index;
@@ -72,6 +91,41 @@ class PlayerController extends ChangeNotifier {
   PlayerRepeatMode get repeatMode => _repeatMode;
   Stream<void> get changes => _changeStream.stream;
 
+  Future<void> _initAudioSession() async {
+    try {
+      final session = await AudioSession.instance;
+      await session.configure(const AudioSessionConfiguration.music());
+      _noisySub = session.becomingNoisyEventStream.listen((_) {
+        if (_playing) {
+          unawaited(pause());
+        }
+      });
+    } catch (e) {
+      debugPrint('AudioSession init skipped: $e');
+    }
+  }
+
+  void _markPlayStarted() {
+    final song = current;
+    if (song == null || _ad) return;
+    _playSegmentStartedAt ??= DateTime.now();
+    if (_recordedPlayVideoId != song.videoId) {
+      _recordedPlayVideoId = song.videoId;
+      unawaited(stats?.recordPlay(song));
+    }
+  }
+
+  void _flushListenedTime() {
+    final started = _playSegmentStartedAt;
+    final song = current;
+    _playSegmentStartedAt = null;
+    if (started == null || song == null) return;
+    final elapsed = DateTime.now().difference(started).inSeconds;
+    if (elapsed > 0) {
+      unawaited(stats?.addListenSecondsToLatest(song.videoId, elapsed));
+    }
+  }
+
   void _emit() {
     notifyListeners();
     if (!_changeStream.isClosed) {
@@ -81,6 +135,7 @@ class PlayerController extends ChangeNotifier {
 
   Future<void> playSongs(List<Song> songs, {int startIndex = 0}) async {
     if (songs.isEmpty) return;
+    _flushListenedTime();
     _queue
       ..clear()
       ..addAll(songs);
@@ -89,6 +144,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> playSong(Song song, {bool radio = true}) async {
+    _flushListenedTime();
     _queue
       ..clear()
       ..add(song);
@@ -122,6 +178,8 @@ class PlayerController extends ChangeNotifier {
   Future<void> _playCurrent() async {
     final song = current;
     if (song == null) return;
+    _flushListenedTime();
+    _recordedPlayVideoId = null;
     _position = Duration.zero;
     _duration = song.duration ?? Duration.zero;
     _playing = true;
@@ -130,14 +188,16 @@ class PlayerController extends ChangeNotifier {
     _handlingEnd = false;
 
     final localPath = song.localFilePath;
-    final useLocal =
-        localPath != null && localPath.isNotEmpty && File(localPath).existsSync();
+    final useLocal = localPath != null &&
+        localPath.isNotEmpty &&
+        File(localPath).existsSync();
 
     if (useLocal) {
       _playingLocal = true;
       _emit();
       unawaited(_engine.pause());
       try {
+        await _localPlayer.setVolume(1.0);
         await _localPlayer.setFilePath(localPath);
         unawaited(_localPlayer.play());
       } catch (e) {
@@ -200,6 +260,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> pause() async {
+    _flushListenedTime();
     _playing = false;
     _emit();
     if (_playingLocal) {
@@ -221,6 +282,7 @@ class PlayerController extends ChangeNotifier {
   }
 
   Future<void> stop() async {
+    _flushListenedTime();
     _playing = false;
     _buffering = false;
     _position = Duration.zero;
@@ -282,6 +344,7 @@ class PlayerController extends ChangeNotifier {
     final removedCurrent = idx == _index;
     _queue.removeAt(idx);
     if (_queue.isEmpty) {
+      _flushListenedTime();
       _index = -1;
       _playing = false;
       if (_playingLocal) {
@@ -350,6 +413,7 @@ class PlayerController extends ChangeNotifier {
     }
 
     if (_playingLocal) {
+      _flushListenedTime();
       _playing = false;
       _emit();
       return;
@@ -362,6 +426,7 @@ class PlayerController extends ChangeNotifier {
       _index = prevLen;
       await _playCurrent();
     } else {
+      _flushListenedTime();
       _playing = false;
       _emit();
     }
@@ -390,6 +455,12 @@ class PlayerController extends ChangeNotifier {
     _playing = state.playing;
     _buffering = state.buffering;
 
+    if (state.playing && !state.ad) {
+      _markPlayStarted();
+    } else {
+      _flushListenedTime();
+    }
+
     if (state.ended && !state.ad && !_handlingEnd) {
       _handlingEnd = true;
       unawaited(_advance());
@@ -400,6 +471,8 @@ class PlayerController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _flushListenedTime();
+    _noisySub?.cancel();
     _engineSub?.cancel();
     _localPosSub?.cancel();
     _localDurSub?.cancel();

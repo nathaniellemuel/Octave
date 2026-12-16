@@ -27,14 +27,9 @@ class _AppShellState extends State<AppShell> {
     super.dispose();
   }
 
-  void _openLikedSongsTab() {
-    _libraryTabNotifier.value = 0;
-    setState(() => _tabIndex = 2);
-  }
-
   void _openDownloadsTab() {
-    _libraryTabNotifier.value = 1;
     setState(() => _tabIndex = 2);
+    _libraryTabNotifier.value = 1;
   }
 
   void _onDestinationSelected(int index) {
@@ -66,7 +61,6 @@ class _AppShellState extends State<AppShell> {
               navigatorKey: _navKeys[0],
               child: HomePage(
                 onViewDownloads: _openDownloadsTab,
-                onOpenLikedSongs: _openLikedSongsTab,
               ),
             ),
             _TabNavigator(

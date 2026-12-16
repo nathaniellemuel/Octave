@@ -570,4 +570,28 @@ class YtmParser {
 
     return songs;
   }
+
+  static String? parseLyricsBrowseId(Map<String, dynamic> json) {
+    final tabs = findAll(json, 'tabRenderer');
+    for (final tab in tabs) {
+      final browseId = dig(tab, [
+        'endpoint',
+        'browseEndpoint',
+        'browseId',
+      ]) as String?;
+      if (browseId != null && browseId.startsWith('MPLY')) {
+        return browseId;
+      }
+    }
+    return null;
+  }
+
+  static String? parsePlainLyrics(Map<String, dynamic> json) {
+    final shelves = findAll(json, 'musicDescriptionShelfRenderer');
+    for (final shelf in shelves) {
+      final text = _joinRuns(dig(shelf, ['description', 'runs']));
+      if (text.isNotEmpty) return text;
+    }
+    return null;
+  }
 }

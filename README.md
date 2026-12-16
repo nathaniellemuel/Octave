@@ -3,13 +3,13 @@
 <h4 align="center">A clean, Material You YouTube Music player for Android.</h4>
 <p align="center">
     <a href="https://github.com/nathaniellemuel/Octave/releases/latest">
-        <img alt="Latest Version" src="https://img.shields.io/static/v1?label=version&message=v0.1.0&color=4285F4&style=flat">
+        <img alt="Latest Version" src="https://img.shields.io/static/v1?label=version&message=v0.2.0&color=4285F4&style=flat">
     </a>
     <a href="https://github.com/nathaniellemuel/Octave/releases">
         <img alt="Releases" src="https://img.shields.io/github/downloads/nathaniellemuel/Octave/total.svg?color=0F9D58&style=flat">
     </a>
     <a href="LICENSE">
-        <img alt="MIT License" src="https://img.shields.io/badge/license-MIT-2B6DBE.svg?style=flat">
+        <img alt="GPLv3 License" src="https://img.shields.io/badge/license-GPLv3-2B6DBE.svg?style=flat">
     </a>
     <img alt="Flutter" src="https://img.shields.io/badge/Flutter-Material%203-2B6DBE?style=flat">
     <img alt="Minimum SDK Version" src="https://img.shields.io/badge/API-24%2B-1450A8?style=flat">
@@ -42,16 +42,19 @@ Download the latest APK from [GitHub Releases](https://github.com/nathaniellemue
 
 ## Features
 
-- Native Material 3 interface with Material You dynamic color and Google Blue fallback
+- Native Material 3 interface with Material You dynamic color, custom theme color presets, and pure black AMOLED mode
 - High refresh rate display support (90Hz / 120Hz+)
 - Light, dark, and system theme support
-- Ad-free YouTube Music playback via InnerTube player stripping and fast skip fallback
+- Ad-free YouTube Music playback with clean audio focus handling
 - Background playback with lock screen and notification media controls
-- Home feed with mood filter chips, Trending tracks, and new releases
-- Real-time search suggestions with Songs, Albums, and Playlists filters
+- Home feed with Speed dial grid, live time-of-day greeting, mood filters, Trending tracks, and new releases
+- Synced lyrics via LRCLIB (with YouTube Music fallback), automatic scrolling, and tap-to-seek
+- Annual Wrapped stories with animations, auto-advance, and Instagram Story sharing
+- Listening history and listening statistics (top songs, top artists, listening time)
+- Custom playlists with custom cover image upload, Liked Songs, and Top 100
+- Real-time search suggestions, recent searches, and quick access to recently played tracks from search
 - Built-in audio downloads powered by `yt-dlp` with selectable download folder and MediaStore indexing
 - Native offline playback for downloaded songs inside Octave's player
-- Persistent Liked Songs library and customizable Up Next queue
 
 ## Permissions
 
@@ -82,7 +85,7 @@ The smallest APK for modern Android devices is generated at:
 
 ## License
 
-Octave is released under the [MIT License](LICENSE).
+Octave is released under the [GNU General Public License v3.0](LICENSE).
 
 ## Author
 

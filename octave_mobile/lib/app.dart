@@ -23,11 +23,15 @@ class OctaveApp extends StatelessWidget {
             brightness: Brightness.light,
             dynamicSeedColor: lightDynamic?.primary,
             useDynamicColor: settings.dynamicColor,
+            customSeedColor: Color(settings.themeColorValue),
+            pureBlack: settings.pureBlack,
           ),
           darkTheme: AppTheme.build(
             brightness: Brightness.dark,
             dynamicSeedColor: darkDynamic?.primary,
             useDynamicColor: settings.dynamicColor,
+            customSeedColor: Color(settings.themeColorValue),
+            pureBlack: settings.pureBlack,
           ),
           builder: (ctx, child) {
             return Stack(

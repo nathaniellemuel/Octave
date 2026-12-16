@@ -6,23 +6,43 @@ enum AudioQuality { high, saver }
 class SettingsController extends ChangeNotifier {
   static const _kThemeMode = 'theme_mode';
   static const _kDynamicColor = 'dynamic_color';
+  static const _kThemeColor = 'theme_color';
+  static const _kPureBlack = 'pure_black';
   static const _kDownloadDir = 'download_dir';
   static const _kAskEveryTime = 'ask_every_time';
   static const _kAudioQuality = 'audio_quality';
+  static const _kWrappedDismissedYear = 'wrapped_dismissed_year';
+
+  static const List<({String name, int color})> themeColors = [
+    (name: 'Google Blue', color: 0xFF4285F4),
+    (name: 'Crimson', color: 0xFFDB4437),
+    (name: 'Emerald', color: 0xFF0F9D58),
+    (name: 'Amber', color: 0xFFF4B400),
+    (name: 'Violet', color: 0xFF7C4DFF),
+    (name: 'Teal', color: 0xFF00897B),
+    (name: 'Rose', color: 0xFFE91E63),
+    (name: 'Indigo', color: 0xFF3F51B5),
+  ];
 
   SharedPreferences? _prefs;
 
   ThemeMode _themeMode = ThemeMode.system;
   bool _dynamicColor = true;
+  int _themeColorValue = 0xFF4285F4;
+  bool _pureBlack = false;
   String? _downloadDir;
   bool _askEveryTime = false;
   AudioQuality _audioQuality = AudioQuality.high;
+  int? _wrappedDismissedYear;
 
   ThemeMode get themeMode => _themeMode;
   bool get dynamicColor => _dynamicColor;
+  int get themeColorValue => _themeColorValue;
+  bool get pureBlack => _pureBlack;
   String? get downloadDir => _downloadDir;
   bool get askEveryTime => _askEveryTime;
   AudioQuality get audioQuality => _audioQuality;
+  int? get wrappedDismissedYear => _wrappedDismissedYear;
 
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
@@ -33,10 +53,13 @@ class SettingsController extends ChangeNotifier {
       _ => ThemeMode.system,
     };
     _dynamicColor = _prefs?.getBool(_kDynamicColor) ?? true;
+    _themeColorValue = _prefs?.getInt(_kThemeColor) ?? 0xFF4285F4;
+    _pureBlack = _prefs?.getBool(_kPureBlack) ?? false;
     _downloadDir = _prefs?.getString(_kDownloadDir);
     _askEveryTime = _prefs?.getBool(_kAskEveryTime) ?? false;
     final qualStr = _prefs?.getString(_kAudioQuality);
     _audioQuality = qualStr == 'saver' ? AudioQuality.saver : AudioQuality.high;
+    _wrappedDismissedYear = _prefs?.getInt(_kWrappedDismissedYear);
     notifyListeners();
   }
 
@@ -55,6 +78,20 @@ class SettingsController extends ChangeNotifier {
     _dynamicColor = value;
     notifyListeners();
     await _prefs?.setBool(_kDynamicColor, value);
+  }
+
+  Future<void> setThemeColor(int argb) async {
+    _themeColorValue = argb;
+    _dynamicColor = false;
+    notifyListeners();
+    await _prefs?.setInt(_kThemeColor, argb);
+    await _prefs?.setBool(_kDynamicColor, false);
+  }
+
+  Future<void> setPureBlack(bool value) async {
+    _pureBlack = value;
+    notifyListeners();
+    await _prefs?.setBool(_kPureBlack, value);
   }
 
   Future<void> setDownloadDir(String? dir) async {
@@ -80,5 +117,11 @@ class SettingsController extends ChangeNotifier {
       _kAudioQuality,
       quality == AudioQuality.saver ? 'saver' : 'high',
     );
+  }
+
+  Future<void> dismissWrappedForYear(int year) async {
+    _wrappedDismissedYear = year;
+    notifyListeners();
+    await _prefs?.setInt(_kWrappedDismissedYear, year);
   }
 }

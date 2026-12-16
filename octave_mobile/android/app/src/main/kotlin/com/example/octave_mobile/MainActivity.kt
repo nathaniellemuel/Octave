@@ -1,11 +1,14 @@
 package com.example.octave_mobile
 
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
 import com.yausername.youtubedl_android.YoutubeDL
 import com.yausername.youtubedl_android.YoutubeDLRequest
@@ -114,6 +117,91 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "octave/share")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "shareToInstagramStory" -> {
+                        val imagePath = call.argument<String>("imagePath")
+                        val topColor = call.argument<String>("topColor") ?: "#121212"
+                        val bottomColor = call.argument<String>("bottomColor") ?: "#000000"
+                        if (imagePath.isNullOrEmpty() || !File(imagePath).exists()) {
+                            result.error("MISSING_FILE", "Image file not found", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val file = File(imagePath)
+                            val uri = FileProvider.getUriForFile(
+                                applicationContext,
+                                "${applicationContext.packageName}.octave.fileprovider",
+                                file
+                            )
+                            val storyIntent = Intent("com.instagram.share.ADD_TO_STORY").apply {
+                                setDataAndType(uri, "image/png")
+                                putExtra("top_background_color", topColor)
+                                putExtra("bottom_background_color", bottomColor)
+                                putExtra("source_application", applicationContext.packageName)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                packageManager.queryIntentActivities(
+                                    storyIntent,
+                                    PackageManager.ResolveInfoFlags.of(0)
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                packageManager.queryIntentActivities(storyIntent, 0)
+                            }
+                            if (resolved.isNotEmpty()) {
+                                grantUriPermission(
+                                    "com.instagram.android",
+                                    uri,
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                )
+                                startActivity(storyIntent)
+                                result.success("instagram")
+                            } else {
+                                val fallback = Intent(Intent.ACTION_SEND).apply {
+                                    type = "image/png"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                startActivity(Intent.createChooser(fallback, "Share Wrapped"))
+                                result.success("chooser")
+                            }
+                        } catch (t: Throwable) {
+                            result.error("SHARE_FAILED", t.message ?: "Unable to share image", null)
+                        }
+                    }
+
+                    "shareImage" -> {
+                        val imagePath = call.argument<String>("imagePath")
+                        if (imagePath.isNullOrEmpty() || !File(imagePath).exists()) {
+                            result.error("MISSING_FILE", "Image file not found", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val file = File(imagePath)
+                            val uri = FileProvider.getUriForFile(
+                                applicationContext,
+                                "${applicationContext.packageName}.octave.fileprovider",
+                                file
+                            )
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/png"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            startActivity(Intent.createChooser(sendIntent, "Share Wrapped"))
+                            result.success(true)
+                        } catch (t: Throwable) {
+                            result.error("SHARE_FAILED", t.message ?: "Unable to share image", null)
+                        }
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "octave/media")
             .setMethodCallHandler { call, result ->

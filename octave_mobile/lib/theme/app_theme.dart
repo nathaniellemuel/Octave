@@ -7,14 +7,27 @@ class AppTheme {
     required Brightness brightness,
     Color? dynamicSeedColor,
     required bool useDynamicColor,
+    Color customSeedColor = googleBlue,
+    bool pureBlack = false,
   }) {
     final seed = (useDynamicColor && dynamicSeedColor != null)
         ? dynamicSeedColor
-        : googleBlue;
-    final scheme = ColorScheme.fromSeed(
+        : customSeedColor;
+    var scheme = ColorScheme.fromSeed(
       seedColor: seed,
       brightness: brightness,
     );
+
+    if (brightness == Brightness.dark && pureBlack) {
+      scheme = scheme.copyWith(
+        surface: Colors.black,
+        surfaceContainerLowest: Colors.black,
+        surfaceContainerLow: const Color(0xFF0E0E0E),
+        surfaceContainer: const Color(0xFF141414),
+        surfaceContainerHigh: const Color(0xFF1C1C1C),
+        surfaceContainerHighest: const Color(0xFF262626),
+      );
+    }
 
     return ThemeData(
       useMaterial3: true,

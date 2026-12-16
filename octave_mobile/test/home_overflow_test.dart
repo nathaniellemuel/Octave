@@ -5,9 +5,12 @@ import 'package:octave_mobile/core/engine/youtube_engine.dart';
 import 'package:octave_mobile/core/innertube/music_repository.dart';
 import 'package:octave_mobile/core/innertube/transport.dart';
 import 'package:octave_mobile/core/library/liked_songs_controller.dart';
+import 'package:octave_mobile/core/library/playlists_controller.dart';
 import 'package:octave_mobile/core/models/music_models.dart';
 import 'package:octave_mobile/core/player/player_controller.dart';
+import 'package:octave_mobile/core/search/search_history_controller.dart';
 import 'package:octave_mobile/core/settings/settings_controller.dart';
+import 'package:octave_mobile/core/stats/listening_stats_controller.dart';
 import 'package:octave_mobile/theme/app_theme.dart';
 import 'package:octave_mobile/ui/home/home_page.dart';
 import 'package:provider/provider.dart';
@@ -65,11 +68,14 @@ class _StubMusicRepository extends MusicRepository {
 void main() {
   Future<void> pumpHome(WidgetTester tester, double textScale) async {
     final settings = SettingsController();
+    final stats = ListeningStatsController();
     final engine = YouTubeEngine();
     final repo = _StubMusicRepository();
-    final player = PlayerController(engine, repo);
+    final player = PlayerController(engine, repo, stats: stats);
     final downloads = DownloadManager(settings, engine: engine);
     final liked = LikedSongsController();
+    final playlists = PlaylistsController();
+    final searchHistory = SearchHistoryController();
 
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -84,11 +90,14 @@ void main() {
       MultiProvider(
         providers: [
           ChangeNotifierProvider.value(value: settings),
+          ChangeNotifierProvider.value(value: stats),
           ChangeNotifierProvider.value(value: engine),
           Provider<MusicRepository>.value(value: repo),
           ChangeNotifierProvider.value(value: player),
           ChangeNotifierProvider.value(value: downloads),
           ChangeNotifierProvider.value(value: liked),
+          ChangeNotifierProvider.value(value: playlists),
+          ChangeNotifierProvider.value(value: searchHistory),
         ],
         child: MaterialApp(
           theme: AppTheme.build(
@@ -105,18 +114,22 @@ void main() {
         ),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
   }
 
   testWidgets('HomePage renders without overflow at 1.0x text scale', (tester) async {
     await pumpHome(tester, 1.0);
+    expect(find.text('Speed dial'), findsOneWidget);
     expect(find.text('Trending'), findsOneWidget);
-    expect(find.text('New albums & singles'), findsOneWidget);
+    expect(find.byTooltip('Listening history'), findsOneWidget);
+    expect(find.byTooltip('Statistics'), findsNothing);
+    expect(find.byTooltip('Settings'), findsOneWidget);
   });
 
   testWidgets('HomePage renders without overflow at 1.2x text scale', (tester) async {
     await pumpHome(tester, 1.2);
+    expect(find.text('Speed dial'), findsOneWidget);
     expect(find.text('Trending'), findsOneWidget);
-    expect(find.text('New albums & singles'), findsOneWidget);
   });
 }

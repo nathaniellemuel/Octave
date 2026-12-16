@@ -1,15 +1,13 @@
-import 'dart:math';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/download/download_manager.dart';
-import '../../core/download/storage_helper.dart';
 import '../../core/library/liked_songs_controller.dart';
-import '../../core/models/music_models.dart';
-import '../../core/player/player_controller.dart';
-import '../../core/settings/settings_controller.dart';
-import '../widgets/download_action.dart';
-import '../widgets/song_tile.dart';
+import '../../core/library/playlists_controller.dart';
+import '../../core/stats/listening_stats_controller.dart';
+import '../widgets/playlist_sheets.dart';
+import 'playlist_detail_page.dart';
+
+enum _LibraryFilter { all, playlists, liked, downloaded }
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({
@@ -23,582 +21,392 @@ class LibraryPage extends StatefulWidget {
   State<LibraryPage> createState() => _LibraryPageState();
 }
 
-class _LibraryPageState extends State<LibraryPage>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
+class _LibraryPageState extends State<LibraryPage> {
+  _LibraryFilter _filter = _LibraryFilter.all;
+  bool _gridView = true;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(
-      length: 2,
-      vsync: this,
-      initialIndex: widget.tabNotifier.value.clamp(0, 1),
-    );
-    widget.tabNotifier.addListener(_onExternalTabChange);
+    widget.tabNotifier.addListener(_onExternalTrigger);
   }
 
-  void _onExternalTabChange() {
-    final target = widget.tabNotifier.value.clamp(0, 1);
-    if (_tabController.index != target) {
-      _tabController.animateTo(target);
+  void _onExternalTrigger() {
+    if (!mounted) return;
+    final target = widget.tabNotifier.value;
+    if (target == 1) {
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const DownloadedSongsPage()),
+      );
+      widget.tabNotifier.value = 0;
     }
   }
 
   @override
   void dispose() {
-    widget.tabNotifier.removeListener(_onExternalTabChange);
-    _tabController.dispose();
+    widget.tabNotifier.removeListener(_onExternalTrigger);
     super.dispose();
   }
 
-  void _switchToDownloaded() {
-    widget.tabNotifier.value = 1;
-    _tabController.animateTo(1);
+  void _openDownloads() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const DownloadedSongsPage()),
+    );
+  }
+
+  void _openLiked() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => LikedSongsPage(onViewDownloads: _openDownloads),
+      ),
+    );
+  }
+
+  void _openTop100() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => TopSongsPage(onViewDownloads: _openDownloads),
+      ),
+    );
+  }
+
+  void _openPlaylist(String id) {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => UserPlaylistPage(
+          playlistId: id,
+          onViewDownloads: _openDownloads,
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final likedCount = context.watch<LikedSongsController>().songs.length;
-    final downloadedCount =
-        context.watch<DownloadManager>().completedTasks.length;
+    final downloads = context.watch<DownloadManager>();
+    final downloadedCount = downloads.completedTasks.length;
+    final activeDownloads = downloads.activeTasks.length;
+    final topCount =
+        context.watch<ListeningStatsController>().topSongs(StatsRange.allTime).length;
+    final userPlaylists = context.watch<PlaylistsController>().playlists;
+
+    final entries = <_LibraryEntry>[];
+
+    if (_filter == _LibraryFilter.all || _filter == _LibraryFilter.liked) {
+      entries.add(
+        _LibraryEntry(
+          title: 'Liked',
+          subtitle: likedCount > 0
+              ? 'Favorite songs • $likedCount'
+              : 'Favorite songs',
+          coverBuilder: (size) => _SmartArtwork(
+            size: size,
+            colors: const [Color(0xFFFF1744), Color(0xFFFF4081), Color(0xFFD500F9)],
+            icon: Icons.favorite_rounded,
+            iconColor: const Color(0xFF560027),
+          ),
+          onTap: _openLiked,
+        ),
+      );
+    }
+
+    if (_filter == _LibraryFilter.all || _filter == _LibraryFilter.downloaded) {
+      entries.add(
+        _LibraryEntry(
+          title: 'Downloaded',
+          subtitle: activeDownloads > 0
+              ? '$activeDownloads active • $downloadedCount offline'
+              : downloadedCount > 0
+                  ? 'Offline songs • $downloadedCount'
+                  : 'Offline songs',
+          coverBuilder: (size) => _SmartArtwork(
+            size: size,
+            colors: const [Color(0xFFFFCA28), Color(0xFFFF9800), Color(0xFFFF6D00)],
+            icon: Icons.download_rounded,
+            iconColor: const Color(0xFF4E2600),
+          ),
+          onTap: _openDownloads,
+        ),
+      );
+    }
+
+    if (_filter == _LibraryFilter.all) {
+      entries.add(
+        _LibraryEntry(
+          title: 'My top 100',
+          subtitle: topCount > 0 ? 'Your top songs • $topCount' : 'Your top songs',
+          coverBuilder: (size) => _SmartArtwork(
+            size: size,
+            colors: const [Color(0xFF69F0AE), Color(0xFF00E676), Color(0xFF76FF03)],
+            icon: Icons.trending_up_rounded,
+            iconColor: const Color(0xFF003D1A),
+          ),
+          onTap: _openTop100,
+        ),
+      );
+    }
+
+    if (_filter == _LibraryFilter.all || _filter == _LibraryFilter.playlists) {
+      for (final pl in userPlaylists) {
+        entries.add(
+          _LibraryEntry(
+            title: pl.name,
+            subtitle:
+                '${pl.songs.length} ${pl.songs.length == 1 ? 'song' : 'songs'}',
+            coverBuilder: (size) => PlaylistCollageCover(
+              songs: pl.songs,
+              coverImagePath: pl.coverImagePath,
+              size: size,
+              borderRadius: size > 80 ? 18 : 12,
+            ),
+            onTap: () => _openPlaylist(pl.id),
+          ),
+        );
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Library'),
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: [
-            Tab(
-              icon: const Icon(Icons.favorite_rounded),
-              text: likedCount > 0 ? 'Liked Songs ($likedCount)' : 'Liked Songs',
+        actions: [
+          IconButton(
+            tooltip: _gridView ? 'List view' : 'Grid view',
+            icon: Icon(
+              _gridView ? Icons.view_list_rounded : Icons.grid_view_rounded,
             ),
-            Tab(
-              icon: const Icon(Icons.download_done_rounded),
-              text: downloadedCount > 0
-                  ? 'Downloaded ($downloadedCount)'
-                  : 'Downloaded',
-            ),
-          ],
-        ),
+            onPressed: () => setState(() => _gridView = !_gridView),
+          ),
+        ],
       ),
-      body: TabBarView(
-        controller: _tabController,
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () async {
+          final created = await showCreatePlaylistDialog(context);
+          if (created != null && mounted) {
+            _openPlaylist(created.id);
+          }
+        },
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('New playlist'),
+      ),
+      body: Column(
         children: [
-          _LikedSongsTab(onViewDownloads: _switchToDownloaded),
-          const _DownloadedTab(),
+          SizedBox(
+            height: 46,
+            child: ListView(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              scrollDirection: Axis.horizontal,
+              children: [
+                _filterChip('All', _LibraryFilter.all),
+                const SizedBox(width: 8),
+                _filterChip('Playlists', _LibraryFilter.playlists),
+                const SizedBox(width: 8),
+                _filterChip('Liked', _LibraryFilter.liked),
+                const SizedBox(width: 8),
+                _filterChip('Downloaded', _LibraryFilter.downloaded),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: entries.isEmpty
+                ? Center(
+                    child: Text(
+                      'No playlists yet. Tap "New playlist" to create one.',
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                : _gridView
+                    ? GridView.builder(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 120),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 3,
+                          crossAxisSpacing: 12,
+                          mainAxisSpacing: 16,
+                          childAspectRatio: 0.72,
+                        ),
+                        itemCount: entries.length,
+                        itemBuilder: (ctx, i) => _GridLibraryTile(entry: entries[i]),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 120),
+                        itemCount: entries.length,
+                        itemBuilder: (ctx, i) {
+                          final e = entries[i];
+                          return ListTile(
+                            onTap: e.onTap,
+                            leading: e.coverBuilder(54),
+                            title: Text(
+                              e.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            subtitle: Text(
+                              e.subtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            trailing: const Icon(Icons.chevron_right_rounded),
+                          );
+                        },
+                      ),
+          ),
         ],
       ),
     );
   }
+
+  Widget _filterChip(String label, _LibraryFilter value) {
+    return FilterChip(
+      label: Text(label),
+      selected: _filter == value,
+      onSelected: (_) => setState(() => _filter = value),
+    );
+  }
 }
 
-class _LikedSongsTab extends StatelessWidget {
-  const _LikedSongsTab({required this.onViewDownloads});
+class _LibraryEntry {
+  const _LibraryEntry({
+    required this.title,
+    required this.subtitle,
+    required this.coverBuilder,
+    required this.onTap,
+  });
 
-  final VoidCallback onViewDownloads;
+  final String title;
+  final String subtitle;
+  final Widget Function(double size) coverBuilder;
+  final VoidCallback onTap;
+}
+
+class _GridLibraryTile extends StatelessWidget {
+  const _GridLibraryTile({required this.entry});
+
+  final _LibraryEntry entry;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final liked = context.watch<LikedSongsController>().songs;
-    final player = context.read<PlayerController>();
-
-    if (liked.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+    return InkWell(
+      borderRadius: BorderRadius.circular(18),
+      onTap: entry.onTap,
+      child: LayoutBuilder(
+        builder: (ctx, constraints) {
+          final size = constraints.maxWidth;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(
-                Icons.favorite_border_rounded,
-                size: 60,
-                color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-              ),
-              const SizedBox(height: 14),
+              entry.coverBuilder(size),
+              const SizedBox(height: 8),
               Text(
-                'No liked songs yet',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                entry.title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleSmall?.copyWith(
+                  fontWeight: FontWeight.w600,
                 ),
               ),
-              const SizedBox(height: 6),
               Text(
-                'Tap the heart icon on any song to save it here.',
-                textAlign: TextAlign.center,
+                entry.subtitle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
             ],
-          ),
-        ),
-      );
-    }
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    CircleAvatar(
-                      radius: 22,
-                      backgroundColor: theme.colorScheme.primaryContainer,
-                      child: Icon(
-                        Icons.favorite_rounded,
-                        color: theme.colorScheme.onPrimaryContainer,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Liked Songs',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            '${liked.length} ${liked.length == 1 ? 'song' : 'songs'}',
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.icon(
-                      onPressed: () => player.playSongs(liked, startIndex: 0),
-                      icon: const Icon(Icons.play_arrow_rounded),
-                      label: const Text('Play all'),
-                    ),
-                    FilledButton.tonalIcon(
-                      onPressed: () {
-                        final shuffled = List<Song>.from(liked)
-                          ..shuffle(Random());
-                        player.playSongs(shuffled, startIndex: 0);
-                      },
-                      icon: const Icon(Icons.shuffle_rounded),
-                      label: const Text('Shuffle'),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: () => triggerBatchDownload(
-                        context,
-                        liked,
-                        onViewDownloads: onViewDownloads,
-                      ),
-                      icon: const Icon(Icons.download_rounded),
-                      label: const Text('Download all'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
-        for (int i = 0; i < liked.length; i++)
-          SongTile(
-            song: liked[i],
-            onViewDownloads: onViewDownloads,
-            onTap: () => player.playSongs(liked, startIndex: i),
-          ),
-      ],
+          );
+        },
+      ),
     );
   }
 }
 
-class _DownloadedTab extends StatelessWidget {
-  const _DownloadedTab();
+class _SmartArtwork extends StatelessWidget {
+  const _SmartArtwork({
+    required this.size,
+    required this.colors,
+    required this.icon,
+    required this.iconColor,
+  });
 
-  Future<void> _changeFolder(BuildContext context) async {
-    final settings = context.read<SettingsController>();
-    final picked = await StorageHelper.pickDir();
-    if (picked == null || picked.isEmpty) return;
-    if (!context.mounted) return;
-    try {
-      await StorageHelper.ensureWritable(picked, context: context);
-      await settings.setDownloadDir(picked);
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Download folder updated to $picked')),
-      );
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
-    }
-  }
+  final double size;
+  final List<Color> colors;
+  final IconData icon;
+  final Color iconColor;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final downloads = context.watch<DownloadManager>();
-    final settings = context.watch<SettingsController>();
-    final player = context.watch<PlayerController>();
-    final active = downloads.activeTasks;
-    final completed = downloads.completedTasks;
-    final offlineSongs = completed
-        .map((t) => t.song.copyWith(localFilePath: t.filePath))
-        .toList();
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-      children: [
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  backgroundColor: theme.colorScheme.secondaryContainer,
-                  child: Icon(
-                    Icons.folder_outlined,
-                    color: theme.colorScheme.onSecondaryContainer,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Download folder',
-                        style: theme.textTheme.labelMedium?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        settings.downloadDir ?? 'Default (Music/Octave)',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                FilledButton.tonal(
-                  onPressed: () => _changeFolder(context),
-                  child: const Text('Change'),
-                ),
-              ],
+    final radius = size > 80 ? 18.0 : 12.0;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(
+          painter: _WaveArtworkPainter(colors: colors),
+          child: Center(
+            child: Icon(
+              icon,
+              size: size * 0.44,
+              color: iconColor,
             ),
           ),
         ),
-        if (active.isNotEmpty) ...[
-          const SizedBox(height: 20),
-          Text(
-            'Active',
-            style: theme.textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(height: 8),
-          for (final task in active)
-            Card(
-              margin: const EdgeInsets.only(bottom: 10),
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: CachedNetworkImage(
-                            imageUrl: task.song.thumbnailUrl.isNotEmpty
-                                ? task.song.thumbnailUrl
-                                : task.song.highResThumb,
-                            width: 44,
-                            height: 44,
-                            fit: BoxFit.cover,
-                            errorWidget: (c, u, e) => Container(
-                              width: 44,
-                              height: 44,
-                              color: theme.colorScheme.surfaceContainerHighest,
-                              child: const Icon(Icons.music_note_rounded, size: 18),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                task.song.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: FontWeight.w500,
-                                ),
-                              ),
-                              Text(
-                                task.status == DownloadStatus.failed
-                                    ? (task.error ?? 'Download failed')
-                                    : task.status == DownloadStatus.queued
-                                        ? 'Queued…'
-                                        : (task.statusText ??
-                                            (task.progress > 0
-                                                ? 'Downloading ${(task.progress * 100).round()}%'
-                                                : 'Preparing…')),
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: task.status == DownloadStatus.failed
-                                      ? theme.colorScheme.error
-                                      : theme.colorScheme.onSurfaceVariant,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (task.status == DownloadStatus.failed)
-                          IconButton(
-                            tooltip: 'Retry',
-                            icon: const Icon(Icons.refresh_rounded),
-                            onPressed: () => downloads.retry(task),
-                          ),
-                        IconButton(
-                          tooltip: 'Cancel',
-                          icon: const Icon(Icons.close_rounded),
-                          onPressed: () => downloads.cancel(task),
-                        ),
-                      ],
-                    ),
-                    if (task.status == DownloadStatus.downloading ||
-                        task.status == DownloadStatus.queued) ...[
-                      const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: task.status == DownloadStatus.downloading &&
-                                  task.progress > 0
-                              ? task.progress
-                              : null,
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-        ],
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Downloaded (${completed.length})',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            if (offlineSongs.isNotEmpty) ...[
-              FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
-                onPressed: () => player.playSongs(offlineSongs, startIndex: 0),
-                icon: const Icon(Icons.play_arrow_rounded, size: 18),
-                label: const Text('Play all'),
-              ),
-              const SizedBox(width: 8),
-              FilledButton.tonalIcon(
-                style: FilledButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
-                onPressed: () {
-                  final shuffled = List<Song>.from(offlineSongs)
-                    ..shuffle(Random());
-                  player.playSongs(shuffled, startIndex: 0);
-                },
-                icon: const Icon(Icons.shuffle_rounded, size: 18),
-                label: const Text('Shuffle'),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 8),
-        if (completed.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 48),
-            child: Column(
-              children: [
-                Icon(
-                  Icons.download_for_offline_outlined,
-                  size: 56,
-                  color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  'No downloaded songs yet',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Tap the download icon on any track to save it offline.',
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          )
-        else
-          for (int i = 0; i < completed.length; i++)
-            Builder(
-              builder: (ctx) {
-                final task = completed[i];
-                final offlineSong = offlineSongs[i];
-                final isCurrent =
-                    player.current?.videoId == task.song.videoId;
-                return ListTile(
-                  selected: isCurrent,
-                  selectedTileColor: theme.colorScheme.secondaryContainer
-                      .withValues(alpha: 0.45),
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                  onTap: () => player.playSongs(offlineSongs, startIndex: i),
-                  leading: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: CachedNetworkImage(
-                      imageUrl: task.song.thumbnailUrl.isNotEmpty
-                          ? task.song.thumbnailUrl
-                          : task.song.highResThumb,
-                      width: 50,
-                      height: 50,
-                      fit: BoxFit.cover,
-                      errorWidget: (c, u, e) => Container(
-                        width: 50,
-                        height: 50,
-                        color: theme.colorScheme.surfaceContainerHighest,
-                        child: const Icon(Icons.music_note_rounded, size: 22),
-                      ),
-                    ),
-                  ),
-                  title: Text(
-                    task.song.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontWeight:
-                          isCurrent ? FontWeight.w600 : FontWeight.w500,
-                      color: isCurrent ? theme.colorScheme.primary : null,
-                    ),
-                  ),
-                  subtitle: Text(
-                    task.song.artist,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  trailing: PopupMenuButton<String>(
-                    onSelected: (v) {
-                      switch (v) {
-                        case 'next':
-                          player.playNext(offlineSong);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text('Playing "${task.song.title}" next'),
-                            ),
-                          );
-                        case 'queue':
-                          player.addToQueue(offlineSong);
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content:
-                                  Text('Added "${task.song.title}" to queue'),
-                            ),
-                          );
-                        case 'location':
-                          showDialog<void>(
-                            context: context,
-                            builder: (ctx) => AlertDialog(
-                              title: const Text('File location'),
-                              content: SelectableText(
-                                task.filePath ?? task.targetDir,
-                              ),
-                              actions: [
-                                TextButton(
-                                  onPressed: () => Navigator.of(ctx).pop(),
-                                  child: const Text('Close'),
-                                ),
-                              ],
-                            ),
-                          );
-                        case 'delete':
-                          downloads.deleteDownloaded(task);
-                      }
-                    },
-                    itemBuilder: (ctx) => const [
-                      PopupMenuItem(
-                        value: 'next',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.queue_play_next_rounded),
-                          title: Text('Play next'),
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'queue',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.add_to_queue_rounded),
-                          title: Text('Add to queue'),
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'location',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.folder_open_rounded),
-                          title: Text('Show location'),
-                        ),
-                      ),
-                      PopupMenuItem(
-                        value: 'delete',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.delete_outline_rounded),
-                          title: Text('Delete file'),
-                        ),
-                      ),
-                    ],
-                  ),
-                );
-              },
-            ),
-      ],
+      ),
     );
   }
+}
+
+class _WaveArtworkPainter extends CustomPainter {
+  const _WaveArtworkPainter({required this.colors});
+
+  final List<Color> colors;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final bgPaint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: colors,
+      ).createShader(rect);
+    canvas.drawRect(rect, bgPaint);
+
+    final blob1 = Paint()..color = Colors.white.withValues(alpha: 0.22);
+    final path1 = Path()
+      ..moveTo(0, size.height * 0.32)
+      ..quadraticBezierTo(
+        size.width * 0.35,
+        size.height * 0.1,
+        size.width * 0.55,
+        size.height * 0.52,
+      )
+      ..quadraticBezierTo(
+        size.width * 0.72,
+        size.height * 0.85,
+        size.width,
+        size.height * 0.65,
+      )
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(path1, blob1);
+
+    final blob2 = Paint()..color = Colors.black.withValues(alpha: 0.1);
+    canvas.drawCircle(
+      Offset(size.width * 0.85, size.height * 0.18),
+      size.width * 0.28,
+      blob2,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _WaveArtworkPainter oldDelegate) =>
+      oldDelegate.colors != colors;
 }
