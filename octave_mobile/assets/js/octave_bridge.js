@@ -428,7 +428,11 @@
       if (!ctx) {
         throw new Error('INNERTUBE_CONTEXT not ready');
       }
-      var payload = Object.assign({ context: ctx }, body || {});
+      var clonedCtx = JSON.parse(JSON.stringify(ctx));
+      if (clonedCtx && clonedCtx.client) {
+        clonedCtx.client.hl = 'en';
+      }
+      var payload = Object.assign({ context: clonedCtx }, body || {});
       var resp = await fetch('/youtubei/v1/' + endpoint + '?prettyPrint=false', {
         method: 'POST',
         credentials: 'include',

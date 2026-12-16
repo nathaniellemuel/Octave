@@ -1,4 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:octave_mobile/core/innertube/music_repository.dart';
+import 'package:octave_mobile/core/innertube/transport.dart';
 import 'package:octave_mobile/core/lyrics/lyrics_service.dart';
 import 'package:octave_mobile/core/models/music_models.dart';
 import 'package:octave_mobile/core/search/search_history_controller.dart';
@@ -118,4 +120,180 @@ void main() {
       expect(biggest.plays, 2);
     });
   });
+
+  group('MusicRepository Europe Trending', () {
+    test('uses UK charts Trending playlist over local explore Trending', () async {
+      final repo = MusicRepository(_FakeChartsTransport());
+      final feed = await repo.homeFeed(forceRefresh: true);
+      final trending = feed.sections.firstWhere((s) => s.title == 'Trending');
+      final firstSong = trending.items.first as Song;
+      expect(firstSong.videoId, 'uk_vid_1');
+      expect(firstSong.title, 'UK Hit Track');
+    });
+  });
+}
+
+class _FakeChartsTransport implements InnerTubeTransport {
+  @override
+  Future<Map<String, dynamic>> post(
+    String endpoint,
+    Map<String, dynamic> body,
+  ) async {
+    final browseId = body['browseId'] as String? ?? '';
+    if (browseId == 'FEmusic_charts') {
+      return {
+        'contents': {
+          'singleColumnBrowseResultsRenderer': {
+            'tabs': [
+              {
+                'tabRenderer': {
+                  'content': {
+                    'sectionListRenderer': {
+                      'contents': [
+                        {
+                          'musicCarouselShelfRenderer': {
+                            'header': {
+                              'musicCarouselShelfBasicHeaderRenderer': {
+                                'title': {
+                                  'runs': [
+                                    {'text': 'Video charts'},
+                                  ],
+                                },
+                              },
+                            },
+                            'contents': [
+                              {
+                                'musicTwoRowItemRenderer': {
+                                  'title': {
+                                    'runs': [
+                                      {'text': 'Trending 20 United Kingdom'},
+                                    ],
+                                  },
+                                  'navigationEndpoint': {
+                                    'browseEndpoint': {
+                                      'browseId': 'VL_UK_TRENDING',
+                                    },
+                                  },
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      };
+    }
+    if (browseId == 'VL_UK_TRENDING') {
+      return {
+        'contents': {
+          'twoColumnBrowseResultsRenderer': {
+            'secondaryContents': {
+              'sectionListRenderer': {
+                'contents': [
+                  {
+                    'musicPlaylistShelfRenderer': {
+                      'contents': [
+                        {
+                          'musicResponsiveListItemRenderer': {
+                            'playlistItemData': {'videoId': 'uk_vid_1'},
+                            'flexColumns': [
+                              {
+                                'musicResponsiveListItemFlexColumnRenderer': {
+                                  'text': {
+                                    'runs': [
+                                      {'text': 'UK Hit Track'},
+                                    ],
+                                  },
+                                },
+                              },
+                              {
+                                'musicResponsiveListItemFlexColumnRenderer': {
+                                  'text': {
+                                    'runs': [
+                                      {'text': 'European Artist'},
+                                    ],
+                                  },
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                ],
+              },
+            },
+          },
+        },
+      };
+    }
+    if (browseId == 'FEmusic_explore') {
+      return {
+        'contents': {
+          'singleColumnBrowseResultsRenderer': {
+            'tabs': [
+              {
+                'tabRenderer': {
+                  'content': {
+                    'sectionListRenderer': {
+                      'contents': [
+                        {
+                          'musicCarouselShelfRenderer': {
+                            'header': {
+                              'musicCarouselShelfBasicHeaderRenderer': {
+                                'title': {
+                                  'runs': [
+                                    {'text': 'Trending'},
+                                  ],
+                                },
+                              },
+                            },
+                            'contents': [
+                              {
+                                'musicResponsiveListItemRenderer': {
+                                  'playlistItemData': {'videoId': 'local_vid'},
+                                  'flexColumns': [
+                                    {
+                                      'musicResponsiveListItemFlexColumnRenderer': {
+                                        'text': {
+                                          'runs': [
+                                            {'text': 'Local Track'},
+                                          ],
+                                        },
+                                      },
+                                    },
+                                    {
+                                      'musicResponsiveListItemFlexColumnRenderer': {
+                                        'text': {
+                                          'runs': [
+                                            {'text': 'Local Artist'},
+                                          ],
+                                        },
+                                      },
+                                    },
+                                  ],
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      };
+    }
+    return {};
+  }
 }

@@ -774,10 +774,43 @@ class _SpeedDialTile extends StatelessWidget {
   }
 }
 
-class _DiceShuffleTile extends StatelessWidget {
+class _DiceShuffleTile extends StatefulWidget {
   const _DiceShuffleTile({required this.onTap});
 
   final VoidCallback onTap;
+
+  @override
+  State<_DiceShuffleTile> createState() => _DiceShuffleTileState();
+}
+
+class _DiceShuffleTileState extends State<_DiceShuffleTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller;
+  int _faceOffset = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 9),
+    )..repeat();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    setState(() {
+      _faceOffset = (_faceOffset + 1 + Random().nextInt(5)) % 6;
+    });
+    _controller.forward(from: 0);
+    _controller.repeat();
+    widget.onTap();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -787,14 +820,38 @@ class _DiceShuffleTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       color: cs.secondaryContainer,
       child: InkWell(
-        onTap: onTap,
+        onTap: _handleTap,
         child: Center(
-          child: SizedBox(
-            width: 46,
-            height: 46,
-            child: CustomPaint(
-              painter: _DiceFivePainter(color: cs.onSecondaryContainer),
-            ),
+          child: AnimatedBuilder(
+            animation: _controller,
+            builder: (ctx, _) {
+              final raw = (_controller.value * 6 + _faceOffset) % 6;
+              final face = raw.floor() + 1;
+              final slotT = raw - raw.floor();
+              double angle = 0;
+              double scale = 1.0;
+              if (slotT < 0.28) {
+                final t = Curves.easeOutBack.transform(slotT / 0.28);
+                angle = (1 - t) * (-pi / 2);
+                scale = 0.78 + 0.22 * t;
+              }
+              return Transform.rotate(
+                angle: angle,
+                child: Transform.scale(
+                  scale: scale,
+                  child: SizedBox(
+                    width: 48,
+                    height: 48,
+                    child: CustomPaint(
+                      painter: _DiceFacePainter(
+                        face: face,
+                        color: cs.onSecondaryContainer,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -802,30 +859,72 @@ class _DiceShuffleTile extends StatelessWidget {
   }
 }
 
-class _DiceFivePainter extends CustomPainter {
-  const _DiceFivePainter({required this.color});
+class _DiceFacePainter extends CustomPainter {
+  const _DiceFacePainter({
+    required this.face,
+    required this.color,
+  });
 
+  final int face;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = color;
-    final r = size.width * 0.11;
-    final points = [
-      Offset(size.width * 0.22, size.height * 0.22),
-      Offset(size.width * 0.78, size.height * 0.22),
-      Offset(size.width * 0.50, size.height * 0.50),
-      Offset(size.width * 0.22, size.height * 0.78),
-      Offset(size.width * 0.78, size.height * 0.78),
-    ];
+    final outline = Paint()
+      ..color = color.withValues(alpha: 0.24)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.0;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Offset.zero & size,
+        const Radius.circular(12),
+      ),
+      outline,
+    );
+
+    final pipPaint = Paint()..color = color;
+    final r = size.width * 0.095;
+    final left = size.width * 0.26;
+    final mid = size.width * 0.50;
+    final right = size.width * 0.74;
+    final top = size.height * 0.26;
+    final bottom = size.height * 0.74;
+
+    final points = switch (face) {
+      1 => [Offset(mid, mid)],
+      2 => [Offset(left, top), Offset(right, bottom)],
+      3 => [Offset(left, top), Offset(mid, mid), Offset(right, bottom)],
+      4 => [
+        Offset(left, top),
+        Offset(right, top),
+        Offset(left, bottom),
+        Offset(right, bottom),
+      ],
+      5 => [
+        Offset(left, top),
+        Offset(right, top),
+        Offset(mid, mid),
+        Offset(left, bottom),
+        Offset(right, bottom),
+      ],
+      _ => [
+        Offset(left, top),
+        Offset(right, top),
+        Offset(left, mid),
+        Offset(right, mid),
+        Offset(left, bottom),
+        Offset(right, bottom),
+      ],
+    };
+
     for (final pt in points) {
-      canvas.drawCircle(pt, r, paint);
+      canvas.drawCircle(pt, r, pipPaint);
     }
   }
 
   @override
-  bool shouldRepaint(covariant _DiceFivePainter oldDelegate) =>
-      oldDelegate.color != color;
+  bool shouldRepaint(covariant _DiceFacePainter oldDelegate) =>
+      oldDelegate.face != face || oldDelegate.color != color;
 }
 
 class _SquareCard extends StatelessWidget {

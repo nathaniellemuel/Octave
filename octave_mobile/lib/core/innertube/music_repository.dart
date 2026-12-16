@@ -64,10 +64,16 @@ class MusicRepository {
         .post('browse', {'browseId': 'FEmusic_explore'})
         .then<Map<String, dynamic>?>((v) => v)
         .catchError((_) => null);
+    final europeTrendingFuture = _fetchEuropeTrending();
 
-    final results = await Future.wait([homeFuture, exploreFuture]);
-    final homeJson = results[0]!;
-    final exploreJson = results[1];
+    final results = await Future.wait<Object?>([
+      homeFuture,
+      exploreFuture,
+      europeTrendingFuture,
+    ]);
+    final homeJson = results[0] as Map<String, dynamic>;
+    final exploreJson = results[1] as Map<String, dynamic>?;
+    final europeTrending = results[2] as HomeSection?;
 
     final homeParsed = YtmParser.parseHomeFeed(homeJson);
     final exploreSections = exploreJson != null
@@ -85,6 +91,9 @@ class MusicRepository {
       }
     }
 
+    if (europeTrending != null) {
+      addUnique(europeTrending);
+    }
     for (final s in exploreSections.where((s) => s.isSongList)) {
       addUnique(s);
     }
@@ -109,6 +118,45 @@ class MusicRepository {
       _homeCacheTime = now;
     }
     return feed;
+  }
+
+  Future<HomeSection?> _fetchEuropeTrending() async {
+    try {
+      final chartsJson = await _transport.post('browse', {
+        'browseId': 'FEmusic_charts',
+        'formData': {
+          'selectedValues': ['GB'],
+        },
+      });
+      final sections = YtmParser.parseHome(chartsJson);
+      final collections = sections
+          .expand((s) => s.items)
+          .whereType<MusicCollection>()
+          .where((c) => c.browseId.isNotEmpty)
+          .toList();
+      if (collections.isEmpty) return null;
+
+      MusicCollection? target;
+      for (final c in collections) {
+        if (c.title.toLowerCase().contains('trending')) {
+          target = c;
+          break;
+        }
+      }
+      target ??= collections.firstWhere(
+        (c) => c.title.toLowerCase().contains('daily top'),
+        orElse: () => collections.first,
+      );
+
+      final detail = await collection(target.browseId);
+      if (detail.songs.isEmpty) return null;
+      return HomeSection(
+        title: 'Trending',
+        items: detail.songs.take(20).toList(),
+      );
+    } catch (_) {
+      return null;
+    }
   }
 
   Future<SearchResults> search(String query, SearchFilter filter) async {
