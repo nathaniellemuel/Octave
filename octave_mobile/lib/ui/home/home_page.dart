@@ -786,15 +786,16 @@ class _DiceShuffleTile extends StatefulWidget {
 class _DiceShuffleTileState extends State<_DiceShuffleTile>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller;
-  int _faceOffset = 0;
+  List<int> _rollSequence = const [5];
+  int _currentFace = 5;
 
   @override
   void initState() {
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 9),
-    )..repeat();
+      duration: const Duration(milliseconds: 520),
+    );
   }
 
   @override
@@ -804,11 +805,22 @@ class _DiceShuffleTileState extends State<_DiceShuffleTile>
   }
 
   void _handleTap() {
+    final rng = Random();
+    int target = rng.nextInt(6) + 1;
+    if (target == _currentFace) {
+      target = (target % 6) + 1;
+    }
+    final seq = <int>[
+      rng.nextInt(6) + 1,
+      rng.nextInt(6) + 1,
+      rng.nextInt(6) + 1,
+      target,
+    ];
     setState(() {
-      _faceOffset = (_faceOffset + 1 + Random().nextInt(5)) % 6;
+      _rollSequence = seq;
+      _currentFace = target;
     });
     _controller.forward(from: 0);
-    _controller.repeat();
     widget.onTap();
   }
 
@@ -825,16 +837,20 @@ class _DiceShuffleTileState extends State<_DiceShuffleTile>
           child: AnimatedBuilder(
             animation: _controller,
             builder: (ctx, _) {
-              final raw = (_controller.value * 6 + _faceOffset) % 6;
-              final face = raw.floor() + 1;
-              final slotT = raw - raw.floor();
-              double angle = 0;
-              double scale = 1.0;
-              if (slotT < 0.28) {
-                final t = Curves.easeOutBack.transform(slotT / 0.28);
-                angle = (1 - t) * (-pi / 2);
-                scale = 0.78 + 0.22 * t;
-              }
+              final v = _controller.value;
+              final isRolling = _controller.isAnimating;
+              final idx = isRolling
+                  ? (v * _rollSequence.length)
+                      .floor()
+                      .clamp(0, _rollSequence.length - 1)
+                  : _rollSequence.length - 1;
+              final face = isRolling ? _rollSequence[idx] : _currentFace;
+              final curved = Curves.easeOutBack.transform(v);
+              final angle = isRolling ? curved * pi : 0.0;
+              final scale = isRolling
+                  ? 1.0 + 0.16 * sin(v * pi)
+                  : 1.0;
+
               return Transform.rotate(
                 angle: angle,
                 child: Transform.scale(

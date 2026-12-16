@@ -1,12 +1,16 @@
 package com.example.octave_mobile
 
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -117,6 +121,44 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "octave/power")
+            .setMethodCallHandler { call, result ->
+                val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                when (call.method) {
+                    "isIgnoringBatteryOptimizations" -> {
+                        val ignoring = pm?.isIgnoringBatteryOptimizations(packageName) ?: false
+                        result.success(ignoring)
+                    }
+                    "requestIgnoreBatteryOptimizations" -> {
+                        try {
+                            val ignoring = pm?.isIgnoringBatteryOptimizations(packageName) ?: false
+                            if (!ignoring) {
+                                val intent = Intent(
+                                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                                    Uri.parse("package:$packageName")
+                                )
+                                startActivity(intent)
+                            } else {
+                                startActivity(
+                                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                )
+                            }
+                            result.success(true)
+                        } catch (_: Throwable) {
+                            try {
+                                startActivity(
+                                    Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                )
+                                result.success(true)
+                            } catch (e: Throwable) {
+                                result.error("POWER_ERR", e.message, null)
+                            }
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "octave/share")
             .setMethodCallHandler { call, result ->
@@ -321,7 +363,7 @@ class MainActivity : AudioServiceActivity() {
                                 } else {
                                     result.error(
                                         "DOWNLOAD_FAILED",
-                                        t.message ?: "Failed to download audio",
+                                        t.message ?: t.cause?.message ?: "Failed to download audio",
                                         null
                                     )
                                 }

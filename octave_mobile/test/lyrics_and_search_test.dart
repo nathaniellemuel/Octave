@@ -1,8 +1,12 @@
+import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:octave_mobile/core/engine/youtube_engine.dart';
 import 'package:octave_mobile/core/innertube/music_repository.dart';
 import 'package:octave_mobile/core/innertube/transport.dart';
 import 'package:octave_mobile/core/lyrics/lyrics_service.dart';
 import 'package:octave_mobile/core/models/music_models.dart';
+import 'package:octave_mobile/core/player/player_controller.dart';
 import 'package:octave_mobile/core/search/search_history_controller.dart';
 import 'package:octave_mobile/core/stats/listening_stats_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -129,6 +133,57 @@ void main() {
       final firstSong = trending.items.first as Song;
       expect(firstSong.videoId, 'uk_vid_1');
       expect(firstSong.title, 'UK Hit Track');
+    });
+  });
+
+  group('PlayerController downloaded queue wrap-around', () {
+    test('next() on last downloaded song wraps back to index 0', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
+      const channel = MethodChannel('com.ryanheise.just_audio.methods');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (_) async => <String, dynamic>{});
+      addTearDown(() {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null);
+      });
+
+      final tmpDir = await Directory.systemTemp.createTemp('octave_local_test');
+      final f1 = File('${tmpDir.path}/s1.m4a')..writeAsBytesSync([0]);
+      final f2 = File('${tmpDir.path}/s2.m4a')..writeAsBytesSync([0]);
+      addTearDown(() => tmpDir.deleteSync(recursive: true));
+
+      final engine = YouTubeEngine();
+      final repo = MusicRepository(_FakeChartsTransport());
+      final player = PlayerController(engine, repo);
+      addTearDown(() {
+        player.dispose();
+        engine.dispose();
+      });
+
+      final songs = [
+        Song(
+          videoId: 'local_1',
+          title: 'First',
+          artist: 'Artist',
+          thumbnailUrl: '',
+          localFilePath: f1.path,
+        ),
+        Song(
+          videoId: 'local_2',
+          title: 'Last',
+          artist: 'Artist',
+          thumbnailUrl: '',
+          localFilePath: f2.path,
+        ),
+      ];
+
+      await player.playSongs(songs, startIndex: 1);
+      expect(player.index, 1);
+      expect(player.isPlayingLocal, isTrue);
+
+      await player.next();
+      expect(player.index, 0);
+      expect(player.current?.videoId, 'local_1');
     });
   });
 }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,8 +13,9 @@ class EngineView extends StatefulWidget {
   State<EngineView> createState() => _EngineViewState();
 }
 
-class _EngineViewState extends State<EngineView> {
+class _EngineViewState extends State<EngineView> with WidgetsBindingObserver {
   String? _bridgeScript;
+  InAppWebViewController? _webController;
 
   static const _mobileChromeUa =
       'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 '
@@ -22,7 +24,23 @@ class _EngineViewState extends State<EngineView> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadScript();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.resumed) {
+      unawaited(_webController?.resumeTimers());
+    }
   }
 
   Future<void> _loadScript() async {
@@ -56,6 +74,7 @@ class _EngineViewState extends State<EngineView> {
         javaScriptEnabled: true,
         mediaPlaybackRequiresUserGesture: false,
         allowsInlineMediaPlayback: true,
+        allowBackgroundAudioPlaying: true,
         userAgent: _mobileChromeUa,
         domStorageEnabled: true,
         useHybridComposition: true,
@@ -63,6 +82,7 @@ class _EngineViewState extends State<EngineView> {
         useShouldOverrideUrlLoading: true,
       ),
       onWebViewCreated: (controller) {
+        _webController = controller;
         engine.attachController(controller);
         controller.addJavaScriptHandler(
           handlerName: 'octave',

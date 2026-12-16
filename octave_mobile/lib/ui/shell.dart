@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'home/home_page.dart';
 import 'library/library_page.dart';
 import 'player/mini_player.dart';
@@ -20,6 +23,22 @@ class _AppShellState extends State<AppShell> {
     GlobalKey<NavigatorState>(),
     GlobalKey<NavigatorState>(),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    if (Platform.isAndroid) {
+      unawaited(_ensureNotificationPermission());
+    }
+  }
+
+  Future<void> _ensureNotificationPermission() async {
+    try {
+      if (await Permission.notification.isDenied) {
+        await Permission.notification.request();
+      }
+    } catch (_) {}
+  }
 
   @override
   void dispose() {

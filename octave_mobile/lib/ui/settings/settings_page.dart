@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/download/storage_helper.dart';
 import '../../core/settings/settings_controller.dart';
@@ -8,6 +9,19 @@ import '../widgets/octave_logo.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
+
+  static const _powerChannel = MethodChannel('octave/power');
+
+  Future<void> _openBatterySettings(BuildContext context) async {
+    try {
+      await _powerChannel.invokeMethod<bool>('requestIgnoreBatteryOptimizations');
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open battery settings: $e')),
+      );
+    }
+  }
 
   Future<void> _pickDownloadFolder(BuildContext context) async {
     final settings = context.read<SettingsController>();
@@ -147,22 +161,36 @@ class SettingsPage extends StatelessWidget {
           const SizedBox(height: 20),
           _SectionHeader(title: 'Listening', theme: theme),
           Card(
-            child: ListTile(
-              leading: const Icon(Icons.bar_chart_rounded),
-              title: const Text('Statistics'),
-              subtitle: Text(
-                totalPlays > 0
-                    ? '$totalPlays plays • $totalTime listened'
-                    : 'View top songs, artists, and Wrapped',
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const StatsPage(),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.bar_chart_rounded),
+                  title: const Text('Statistics'),
+                  subtitle: Text(
+                    totalPlays > 0
+                        ? '$totalPlays plays • $totalTime listened'
+                        : 'View top songs, artists, and Wrapped',
                   ),
-                );
-              },
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const StatsPage(),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  leading: const Icon(Icons.battery_saver_rounded),
+                  title: const Text('Background playback'),
+                  subtitle: const Text(
+                    'Allow unrestricted battery use so music keeps playing',
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _openBatterySettings(context),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 20),

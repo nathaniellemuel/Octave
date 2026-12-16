@@ -317,7 +317,8 @@ class PlayerController extends ChangeNotifier {
     if (_index > 0) {
       _index--;
       await _playCurrent();
-    } else if (_repeatMode == PlayerRepeatMode.all && _queue.isNotEmpty) {
+    } else if ((_repeatMode == PlayerRepeatMode.all || _playingLocal) &&
+        _queue.length > 1) {
       _index = _queue.length - 1;
       await _playCurrent();
     } else {
@@ -412,7 +413,12 @@ class PlayerController extends ChangeNotifier {
       return;
     }
 
-    if (_playingLocal) {
+    if (_playingLocal && _queue.isNotEmpty) {
+      if (userInitiated || _repeatMode == PlayerRepeatMode.all) {
+        _index = 0;
+        await _playCurrent();
+        return;
+      }
       _flushListenedTime();
       _playing = false;
       _emit();

@@ -12,7 +12,7 @@
     });
   } catch (e) {}
 
-  ['visibilitychange', 'webkitvisibilitychange'].forEach(function(evt) {
+  ['visibilitychange', 'webkitvisibilitychange', 'pagehide', 'freeze'].forEach(function(evt) {
     document.addEventListener(evt, function(e) {
       e.stopImmediatePropagation();
     }, true);
