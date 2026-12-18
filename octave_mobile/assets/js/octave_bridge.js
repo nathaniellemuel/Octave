@@ -10,6 +10,27 @@
       configurable: true,
       get: function() { return 'visible'; }
     });
+    document.hasFocus = function() { return true; };
+  } catch (e) {}
+
+  try {
+    if (navigator.mediaSession && typeof navigator.mediaSession.setActionHandler === 'function') {
+      navigator.mediaSession.setActionHandler = function() {};
+    }
+  } catch (e) {}
+
+  window.__octaveAllowJsPause = false;
+  window.__octaveUserMuted = false;
+
+  var origMediaPause = HTMLMediaElement.prototype.pause;
+  try {
+    HTMLMediaElement.prototype.pause = function() {
+      var want = window.__octaveWant;
+      if (!window.__octaveAllowJsPause && want && want.wantPlay && !this.ended && !isAdShowing()) {
+        return;
+      }
+      return origMediaPause.apply(this, arguments);
+    };
   } catch (e) {}
 
   ['visibilitychange', 'webkitvisibilitychange', 'pagehide', 'freeze'].forEach(function(evt) {
@@ -313,7 +334,7 @@
       wasAd = false;
       if (video) {
         try { video.playbackRate = 1; } catch (e) {}
-        video.muted = false;
+        video.muted = !!window.__octaveUserMuted;
       }
       emitState(true);
     }
@@ -354,16 +375,7 @@
               if (p && typeof p.catch === 'function') p.catch(function() {});
             } catch (e) {}
           }
-          var vid = getCurrentVideoId();
-          if (vid && vid !== qualitySetForId) {
-            qualitySetForId = vid;
-            try {
-              var mp = getMoviePlayer();
-              if (mp && typeof mp.setPlaybackQualityRange === 'function') {
-                mp.setPlaybackQualityRange('tiny');
-              }
-            } catch (e) {}
-          }
+          video.muted = !!window.__octaveUserMuted;
         }
         handleAds(video);
         emitState(true);
@@ -464,9 +476,19 @@
       window.__octaveWant = { id: getCurrentVideoId(), wantPlay: false, hasStarted: true };
       var video = getVideo();
       if (video) {
-        try { video.pause(); } catch (e) {}
+        window.__octaveAllowJsPause = true;
+        try { origMediaPause.call(video); } catch (e) {}
+        window.__octaveAllowJsPause = false;
       }
       emitState(true);
+    },
+
+    setMuted: function(muted) {
+      window.__octaveUserMuted = !!muted;
+      var video = getVideo();
+      if (video && !isAdShowing()) {
+        try { video.muted = !!muted; } catch (e) {}
+      }
     },
 
     resume: function() {

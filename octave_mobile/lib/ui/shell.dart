@@ -2,10 +2,13 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:provider/provider.dart';
+import '../core/update/update_controller.dart';
 import 'home/home_page.dart';
 import 'library/library_page.dart';
 import 'player/mini_player.dart';
 import 'search/search_page.dart';
+import 'settings/settings_page.dart';
 
 class AppShell extends StatefulWidget {
   const AppShell({super.key});
@@ -29,7 +32,34 @@ class _AppShellState extends State<AppShell> {
     super.initState();
     if (Platform.isAndroid) {
       unawaited(_ensureNotificationPermission());
+      unawaited(_silentUpdateCheck());
     }
+  }
+
+  Future<void> _silentUpdateCheck() async {
+    await Future<void>.delayed(const Duration(seconds: 3));
+    if (!mounted) return;
+    final updater = context.read<UpdateController>();
+    final release = await updater.checkForUpdates(silent: true);
+    if (!mounted || release == null || !updater.shouldNotifyOnce()) return;
+    await updater.markNotified(release.version);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Octave v${release.version} is available'),
+        duration: const Duration(seconds: 6),
+        action: SnackBarAction(
+          label: 'Settings',
+          onPressed: () {
+            Navigator.of(context, rootNavigator: true).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const SettingsPage(),
+              ),
+            );
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _ensureNotificationPermission() async {

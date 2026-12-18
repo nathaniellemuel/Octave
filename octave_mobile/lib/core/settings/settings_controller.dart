@@ -6,6 +6,7 @@ enum AudioQuality { high, saver }
 class SettingsController extends ChangeNotifier {
   static const _kThemeMode = 'theme_mode';
   static const _kDynamicColor = 'dynamic_color';
+  static const _kArtworkDynamicColor = 'artwork_dynamic_color';
   static const _kThemeColor = 'theme_color';
   static const _kPureBlack = 'pure_black';
   static const _kDownloadDir = 'download_dir';
@@ -28,6 +29,7 @@ class SettingsController extends ChangeNotifier {
 
   ThemeMode _themeMode = ThemeMode.system;
   bool _dynamicColor = true;
+  bool _artworkDynamicColor = true;
   int _themeColorValue = 0xFF4285F4;
   bool _pureBlack = false;
   String? _downloadDir;
@@ -37,6 +39,7 @@ class SettingsController extends ChangeNotifier {
 
   ThemeMode get themeMode => _themeMode;
   bool get dynamicColor => _dynamicColor;
+  bool get artworkDynamicColor => _artworkDynamicColor;
   int get themeColorValue => _themeColorValue;
   bool get pureBlack => _pureBlack;
   String? get downloadDir => _downloadDir;
@@ -53,6 +56,7 @@ class SettingsController extends ChangeNotifier {
       _ => ThemeMode.system,
     };
     _dynamicColor = _prefs?.getBool(_kDynamicColor) ?? true;
+    _artworkDynamicColor = _prefs?.getBool(_kArtworkDynamicColor) ?? true;
     _themeColorValue = _prefs?.getInt(_kThemeColor) ?? 0xFF4285F4;
     _pureBlack = _prefs?.getBool(_kPureBlack) ?? false;
     _downloadDir = _prefs?.getString(_kDownloadDir);
@@ -78,6 +82,12 @@ class SettingsController extends ChangeNotifier {
     _dynamicColor = value;
     notifyListeners();
     await _prefs?.setBool(_kDynamicColor, value);
+  }
+
+  Future<void> setArtworkDynamicColor(bool value) async {
+    _artworkDynamicColor = value;
+    notifyListeners();
+    await _prefs?.setBool(_kArtworkDynamicColor, value);
   }
 
   Future<void> setThemeColor(int argb) async {

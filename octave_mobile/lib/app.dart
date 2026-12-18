@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'core/engine/engine_view.dart';
 import 'core/settings/settings_controller.dart';
+import 'core/theme/artwork_color_controller.dart';
 import 'theme/app_theme.dart';
 import 'ui/shell.dart';
 
@@ -12,24 +13,30 @@ class OctaveApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = context.watch<SettingsController>();
+    final artworkSeed = context.select<ArtworkColorController, Color?>(
+      (c) => c.activeSeedColor,
+    );
 
     return DynamicColorBuilder(
       builder: (lightDynamic, darkDynamic) {
+        final useArtworkSeed =
+            settings.artworkDynamicColor && artworkSeed != null;
         return MaterialApp(
           title: 'Octave',
           debugShowCheckedModeBanner: false,
           themeMode: settings.themeMode,
+          themeAnimationDuration: const Duration(milliseconds: 450),
           theme: AppTheme.build(
             brightness: Brightness.light,
-            dynamicSeedColor: lightDynamic?.primary,
-            useDynamicColor: settings.dynamicColor,
+            dynamicSeedColor: useArtworkSeed ? artworkSeed : lightDynamic?.primary,
+            useDynamicColor: useArtworkSeed || settings.dynamicColor,
             customSeedColor: Color(settings.themeColorValue),
             pureBlack: settings.pureBlack,
           ),
           darkTheme: AppTheme.build(
             brightness: Brightness.dark,
-            dynamicSeedColor: darkDynamic?.primary,
-            useDynamicColor: settings.dynamicColor,
+            dynamicSeedColor: useArtworkSeed ? artworkSeed : darkDynamic?.primary,
+            useDynamicColor: useArtworkSeed || settings.dynamicColor,
             customSeedColor: Color(settings.themeColorValue),
             pureBlack: settings.pureBlack,
           ),

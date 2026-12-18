@@ -9,6 +9,7 @@ import 'package:octave_mobile/core/models/music_models.dart';
 import 'package:octave_mobile/core/player/player_controller.dart';
 import 'package:octave_mobile/core/search/search_history_controller.dart';
 import 'package:octave_mobile/core/stats/listening_stats_controller.dart';
+import 'package:octave_mobile/core/update/update_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -26,6 +27,53 @@ void main() {
         LyricsService.cleanTitle('Song Name (feat. Someone)'),
         'Song Name',
       );
+    });
+
+    test('cleanArtist extracts primary artist across delimiters', () {
+      expect(
+        LyricsService.cleanArtist('ELEVATION RHYTHM & Josiah Queen'),
+        'ELEVATION RHYTHM',
+      );
+      expect(
+        LyricsService.cleanArtist('Artist A, Artist B feat. C'),
+        'Artist A',
+      );
+      expect(
+        LyricsService.cleanArtist('The Weeknd - Topic'),
+        'The Weeknd',
+      );
+    });
+
+    test('pickBestLrcCandidate rejects wrong artist and duration mismatch', () {
+      final candidates = [
+        {
+          'trackName': 'Amazing',
+          'artistName': 'Completely Different Artist',
+          'duration': 263.0,
+          'syncedLyrics': '[00:01.00]Wrong artist',
+        },
+        {
+          'trackName': 'AMAZING!',
+          'artistName': 'ELEVATION RHYTHM, Josiah Queen',
+          'duration': 180.0,
+          'syncedLyrics': '[00:01.00]Too short',
+        },
+        {
+          'trackName': 'AMAZING!',
+          'artistName': 'ELEVATION RHYTHM & Josiah Queen',
+          'duration': 262.0,
+          'syncedLyrics': '[00:07.04]I was headed for hell until He rescued me',
+        },
+      ];
+
+      final best = LyricsService.pickBestLrcCandidate(
+        candidates,
+        targetTitle: 'AMAZING!',
+        targetArtist: 'ELEVATION RHYTHM & Josiah Queen',
+        durationSeconds: 263,
+      );
+      expect(best, isNotNull);
+      expect(best!['duration'], 262.0);
     });
 
     test('parseLrc parses timestamps, sorts lines, and resolves active index', () {
@@ -184,6 +232,16 @@ void main() {
       await player.next();
       expect(player.index, 0);
       expect(player.current?.videoId, 'local_1');
+    });
+  });
+
+  group('UpdateController semver comparison', () {
+    test('isNewerVersion compares semantic versions accurately', () {
+      expect(UpdateController.isNewerVersion('0.3.0', '0.2.0'), isTrue);
+      expect(UpdateController.isNewerVersion('v0.2.1', '0.2.0'), isTrue);
+      expect(UpdateController.isNewerVersion('1.0.0', '0.9.9'), isTrue);
+      expect(UpdateController.isNewerVersion('0.2.0', '0.2.0'), isFalse);
+      expect(UpdateController.isNewerVersion('0.1.9', '0.2.0'), isFalse);
     });
   });
 }

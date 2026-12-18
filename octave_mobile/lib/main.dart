@@ -13,6 +13,8 @@ import 'core/player/player_controller.dart';
 import 'core/search/search_history_controller.dart';
 import 'core/settings/settings_controller.dart';
 import 'core/stats/listening_stats_controller.dart';
+import 'core/theme/artwork_color_controller.dart';
+import 'core/update/update_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -35,6 +37,9 @@ Future<void> main() async {
   await playlists.load();
   final searchHistory = SearchHistoryController();
   await searchHistory.load();
+  final artworkColor = ArtworkColorController(player);
+  final updater = UpdateController();
+  await updater.init();
 
   await AudioService.init(
     builder: () => OctaveAudioHandler(player),
@@ -58,6 +63,8 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: likedSongs),
         ChangeNotifierProvider.value(value: playlists),
         ChangeNotifierProvider.value(value: searchHistory),
+        ChangeNotifierProvider.value(value: artworkColor),
+        ChangeNotifierProvider.value(value: updater),
       ],
       child: const OctaveApp(),
     ),

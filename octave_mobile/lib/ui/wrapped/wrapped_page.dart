@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -7,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import '../../core/player/player_controller.dart';
 import '../../core/stats/listening_stats_controller.dart';
 import '../widgets/octave_logo.dart';
 import 'wrapped_shapes.dart';
@@ -106,10 +108,12 @@ class _WrappedPageState extends State<WrappedPage>
   final PageController _pageController = PageController();
   final GlobalKey _captureKey = GlobalKey();
   late final AnimationController _storyController;
+  PlayerController? _player;
   int _pageIndex = 0;
   int _slideCount = 1;
   bool _isPaused = false;
   bool _isSharing = false;
+  bool _isMuted = false;
 
   @override
   void initState() {
@@ -119,10 +123,26 @@ class _WrappedPageState extends State<WrappedPage>
       duration: _slideDuration,
     )..addStatusListener(_onStoryStatus);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _slideCount > 1) {
+      if (!mounted) return;
+      _player = context.read<PlayerController>();
+      final stats = context.read<ListeningStatsController>();
+      final topSongs = stats.topSongs(StatsRange.year, limit: 1);
+      if (topSongs.isNotEmpty) {
+        final top = topSongs.first.song;
+        if (_player!.current?.videoId != top.videoId || !_player!.playing) {
+          unawaited(_player!.playSong(top, radio: false));
+        }
+      }
+      if (_slideCount > 1) {
         _storyController.forward(from: 0);
       }
     });
+  }
+
+  Future<void> _toggleMute() async {
+    final next = !_isMuted;
+    setState(() => _isMuted = next);
+    await _player?.setMuted(next);
   }
 
   void _onStoryStatus(AnimationStatus status) {
@@ -170,6 +190,9 @@ class _WrappedPageState extends State<WrappedPage>
 
   @override
   void dispose() {
+    if (_isMuted) {
+      unawaited(_player?.setMuted(false));
+    }
     _storyController.removeStatusListener(_onStoryStatus);
     _storyController.dispose();
     _pageController.dispose();
@@ -493,6 +516,15 @@ class _WrappedPageState extends State<WrappedPage>
                     ),
                   ),
                   const SizedBox(width: 8),
+                  _ChromeCircleButton(
+                    tooltip: _isMuted ? 'Unmute' : 'Mute',
+                    icon: _isMuted
+                        ? Icons.volume_off_rounded
+                        : Icons.volume_up_rounded,
+                    fg: chromeFg,
+                    onTap: _toggleMute,
+                  ),
+                  const SizedBox(width: 6),
                   _ChromeCircleButton(
                     tooltip: 'Share to IG Story',
                     icon: Icons.share_rounded,

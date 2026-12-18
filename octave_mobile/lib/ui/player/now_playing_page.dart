@@ -8,6 +8,7 @@ import '../../core/library/liked_songs_controller.dart';
 import '../../core/lyrics/lyrics_service.dart';
 import '../../core/models/music_models.dart';
 import '../../core/player/player_controller.dart';
+import '../share/share_studio_page.dart';
 import '../widgets/download_action.dart';
 import '../widgets/playlist_sheets.dart';
 import 'queue_sheet.dart';
@@ -50,7 +51,12 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       _lastScrolledLine = -1;
     });
     final repo = context.read<MusicRepository>();
-    final res = await LyricsService.fetchLyrics(song, repo);
+    final playerDur = context.read<PlayerController>().duration.inSeconds;
+    final res = await LyricsService.fetchLyrics(
+      song,
+      repo,
+      durationOverrideSeconds: playerDur > 0 ? playerDur : null,
+    );
     if (!mounted || _lyricsVideoId != song.videoId) return;
     setState(() {
       _lyricsResult = res;
@@ -147,6 +153,15 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Share',
+            icon: const Icon(Icons.share_rounded),
+            onPressed: () => showShareStudio(
+              context,
+              song: song,
+              allLyrics: _lyricsResult?.lines,
+            ),
+          ),
           IconButton(
             tooltip: 'Queue',
             icon: const Icon(Icons.queue_music_rounded),
@@ -500,11 +515,30 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                Text(
-                  res.source,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      res.source,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: cs.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      tooltip: 'Share lyrics',
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints.tightFor(width: 32, height: 32),
+                      padding: EdgeInsets.zero,
+                      icon: const Icon(Icons.share_rounded, size: 18),
+                      onPressed: () => _openShareLyrics(
+                        player.current!,
+                        res.lines,
+                        activeIdx >= 0 ? activeIdx : 0,
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -542,6 +576,11 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                                     player.seek(line.timestamp!);
                                   }
                                 : null,
+                            onLongPress: () => _openShareLyrics(
+                              player.current!,
+                              res.lines,
+                              i,
+                            ),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 vertical: 8,
@@ -575,6 +614,30 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
           ),
         ],
       ),
+    );
+  }
+
+  Future<void> _openShareLyrics(
+    Song song,
+    List<LyricLine> lines,
+    int initialIndex,
+  ) async {
+    final picked = await Navigator.of(context).push<List<String>>(
+      MaterialPageRoute<List<String>>(
+        builder: (_) => SelectLyricsPage(
+          song: song,
+          lines: lines,
+          initialIndex: initialIndex,
+        ),
+      ),
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    await showShareStudio(
+      context,
+      song: song,
+      allLyrics: lines,
+      initialSelectedLyrics: picked,
+      initialMode: ShareCardMode.lyrics,
     );
   }
 

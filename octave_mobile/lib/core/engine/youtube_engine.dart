@@ -245,6 +245,12 @@ class YouTubeEngine extends ChangeNotifier {
     await ctrl.evaluateJavascript(source: 'window.__octave?.seek($seconds);');
   }
 
+  Future<void> setMuted(bool muted) async {
+    final ctrl = _controller;
+    if (ctrl == null) return;
+    await ctrl.evaluateJavascript(source: 'window.__octave?.setMuted($muted);');
+  }
+
   Future<void> reload() async {
     _error = null;
     _isReady = false;

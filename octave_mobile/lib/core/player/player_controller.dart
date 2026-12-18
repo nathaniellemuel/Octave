@@ -70,6 +70,7 @@ class PlayerController extends ChangeNotifier {
   bool _ad = false;
   bool _shuffle = false;
   bool _playingLocal = false;
+  bool _muted = false;
   PlayerRepeatMode _repeatMode = PlayerRepeatMode.off;
   bool _fetchingRadio = false;
   bool _handlingEnd = false;
@@ -88,6 +89,7 @@ class PlayerController extends ChangeNotifier {
   bool get ad => _ad;
   bool get shuffle => _shuffle;
   bool get isPlayingLocal => _playingLocal;
+  bool get muted => _muted;
   PlayerRepeatMode get repeatMode => _repeatMode;
   Stream<void> get changes => _changeStream.stream;
 
@@ -197,7 +199,7 @@ class PlayerController extends ChangeNotifier {
       _emit();
       unawaited(_engine.pause());
       try {
-        await _localPlayer.setVolume(1.0);
+        await _localPlayer.setVolume(_muted ? 0.0 : 1.0);
         await _localPlayer.setFilePath(localPath);
         unawaited(_localPlayer.play());
       } catch (e) {
@@ -302,6 +304,17 @@ class PlayerController extends ChangeNotifier {
     } else {
       await _engine.seek(target);
     }
+  }
+
+  Future<void> setMuted(bool muted) async {
+    _muted = muted;
+    _emit();
+    try {
+      await _localPlayer.setVolume(muted ? 0.0 : 1.0);
+    } catch (_) {}
+    try {
+      await _engine.setMuted(muted);
+    } catch (_) {}
   }
 
   Future<void> next() async {

@@ -7,6 +7,7 @@ import '../../core/library/liked_songs_controller.dart';
 import '../../core/library/playlists_controller.dart';
 import '../../core/models/music_models.dart';
 import '../../core/player/player_controller.dart';
+import '../share/share_studio_page.dart';
 import 'download_action.dart';
 
 class PlaylistCollageCover extends StatelessWidget {
@@ -448,6 +449,14 @@ Future<void> showSongOptionsSheet(
               onTap: () {
                 Navigator.of(ctx).pop();
                 showAddToPlaylistSheet(context, [song]);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.share_rounded),
+              title: const Text('Share'),
+              onTap: () {
+                Navigator.of(ctx).pop();
+                showShareStudio(context, song: song);
               },
             ),
             ListTile(

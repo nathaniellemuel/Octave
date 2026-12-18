@@ -11,6 +11,8 @@ import 'package:octave_mobile/core/player/player_controller.dart';
 import 'package:octave_mobile/core/search/search_history_controller.dart';
 import 'package:octave_mobile/core/settings/settings_controller.dart';
 import 'package:octave_mobile/core/stats/listening_stats_controller.dart';
+import 'package:octave_mobile/core/theme/artwork_color_controller.dart';
+import 'package:octave_mobile/core/update/update_controller.dart';
 import 'package:octave_mobile/theme/app_theme.dart';
 import 'package:octave_mobile/ui/home/home_page.dart';
 import 'package:provider/provider.dart';
@@ -76,12 +78,15 @@ void main() {
     final liked = LikedSongsController();
     final playlists = PlaylistsController();
     final searchHistory = SearchHistoryController();
+    final artworkColor = ArtworkColorController(player);
+    final updater = UpdateController();
 
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
+      artworkColor.dispose();
       player.dispose();
       engine.dispose();
     });
@@ -98,6 +103,8 @@ void main() {
           ChangeNotifierProvider.value(value: liked),
           ChangeNotifierProvider.value(value: playlists),
           ChangeNotifierProvider.value(value: searchHistory),
+          ChangeNotifierProvider.value(value: artworkColor),
+          ChangeNotifierProvider.value(value: updater),
         ],
         child: MaterialApp(
           theme: AppTheme.build(

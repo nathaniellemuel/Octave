@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/download/storage_helper.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/stats/listening_stats_controller.dart';
+import '../../core/update/update_controller.dart';
 import '../stats/stats_page.dart';
 import '../widgets/octave_logo.dart';
 
@@ -21,6 +22,143 @@ class SettingsPage extends StatelessWidget {
         SnackBar(content: Text('Could not open battery settings: $e')),
       );
     }
+  }
+
+  Future<void> _handleUpdateTap(
+    BuildContext context,
+    UpdateController updater,
+  ) async {
+    final release = updater.availableUpdate ?? await updater.checkForUpdates();
+    if (!context.mounted) return;
+    if (release == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            updater.error ?? 'Octave v${updater.currentVersion} is up to date',
+          ),
+        ),
+      );
+      return;
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      useRootNavigator: true,
+      builder: (ctx) {
+        return Consumer<UpdateController>(
+          builder: (ctx, ctrl, _) {
+            final theme = Theme.of(ctx);
+            final info = ctrl.availableUpdate ?? release;
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const OctaveLogo(size: 34),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Update to v${info.version}',
+                                style: theme.textTheme.titleLarge?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              if (info.formattedSize.isNotEmpty)
+                                Text(
+                                  'APK size: ${info.formattedSize}',
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: theme.colorScheme.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (info.notes.isNotEmpty) ...[
+                      const SizedBox(height: 14),
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 180),
+                        child: SingleChildScrollView(
+                          child: Text(
+                            info.notes,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                    if (ctrl.downloading) ...[
+                      const SizedBox(height: 16),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: LinearProgressIndicator(
+                          value: ctrl.downloadProgress > 0
+                              ? ctrl.downloadProgress
+                              : null,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'Downloading ${(ctrl.downloadProgress * 100).round()}%…',
+                        style: theme.textTheme.labelMedium,
+                      ),
+                    ],
+                    if (ctrl.error != null) ...[
+                      const SizedBox(height: 10),
+                      Text(
+                        ctrl.error!,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.error,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 18),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: ctrl.downloading
+                            ? null
+                            : () async {
+                                final status = await ctrl.downloadAndInstall();
+                                if (!ctx.mounted) return;
+                                if (status == 'permission_required') {
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    const SnackBar(
+                                      content: Text(
+                                        'Allow installing unknown apps, then tap Download & Install again.',
+                                      ),
+                                    ),
+                                  );
+                                } else if (status == 'launched') {
+                                  Navigator.of(ctx).pop();
+                                }
+                              },
+                        icon: const Icon(Icons.download_rounded),
+                        label: Text(
+                          ctrl.downloading
+                              ? 'Downloading…'
+                              : 'Download & Install',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   Future<void> _pickDownloadFolder(BuildContext context) async {
@@ -48,6 +186,7 @@ class SettingsPage extends StatelessWidget {
     final theme = Theme.of(context);
     final settings = context.watch<SettingsController>();
     final stats = context.watch<ListeningStatsController>();
+    final updater = context.watch<UpdateController>();
     final totalPlays = stats.totalPlays(StatsRange.allTime);
     final totalTime = ListeningStatsController.formatDuration(
       stats.totalSeconds(StatsRange.allTime),
@@ -108,6 +247,15 @@ class SettingsPage extends StatelessWidget {
                     subtitle: const Text('Match wallpaper palette when supported'),
                     value: settings.dynamicColor,
                     onChanged: settings.setDynamicColor,
+                  ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Match song artwork color'),
+                    subtitle: const Text(
+                      'Adapt app theme color to the currently playing song',
+                    ),
+                    value: settings.artworkDynamicColor,
+                    onChanged: settings.setArtworkDynamicColor,
                   ),
                   const SizedBox(height: 6),
                   Text('Theme color', style: theme.textTheme.titleSmall),
@@ -253,16 +401,41 @@ class SettingsPage extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           _SectionHeader(title: 'About', theme: theme),
-          const Card(
+          Card(
             child: Column(
               children: [
                 ListTile(
-                  leading: OctaveLogo(size: 36),
-                  title: Text('Octave'),
-                  subtitle: Text('Version 0.2.0 • Powered by YouTube Music'),
+                  leading: const OctaveLogo(size: 36),
+                  title: const Text('Octave'),
+                  subtitle: Text(
+                    'Version ${updater.currentVersion} • Powered by YouTube Music',
+                  ),
                 ),
-                Divider(height: 1, indent: 16, endIndent: 16),
+                const Divider(height: 1, indent: 16, endIndent: 16),
                 ListTile(
+                  leading: Badge(
+                    isLabelVisible: updater.hasUpdate,
+                    child: const Icon(Icons.system_update_rounded),
+                  ),
+                  title: const Text('App update'),
+                  subtitle: Text(
+                    updater.checking
+                        ? 'Checking for updates…'
+                        : updater.hasUpdate
+                            ? 'Update available: v${updater.availableUpdate!.version}'
+                            : 'Up to date • Tap to check',
+                  ),
+                  trailing: updater.checking
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _handleUpdateTap(context, updater),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                const ListTile(
                   leading: Icon(Icons.code_rounded),
                   title: Text('Developed by Nathaniel Lemuel Chandra'),
                   subtitle: Text('© 2026'),

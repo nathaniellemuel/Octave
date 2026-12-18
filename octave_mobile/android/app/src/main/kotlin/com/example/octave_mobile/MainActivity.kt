@@ -1,5 +1,6 @@
 package com.example.octave_mobile
 
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -7,9 +8,11 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -122,6 +125,77 @@ class MainActivity : AudioServiceActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "octave/updater")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getAppInfo" -> {
+                        try {
+                            val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                packageManager.getPackageInfo(
+                                    packageName,
+                                    PackageManager.PackageInfoFlags.of(0)
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                packageManager.getPackageInfo(packageName, 0)
+                            }
+                            result.success(
+                                mapOf(
+                                    "version" to (pkgInfo.versionName ?: "0.2.0"),
+                                    "abis" to Build.SUPPORTED_ABIS.toList()
+                                )
+                            )
+                        } catch (t: Throwable) {
+                            result.success(
+                                mapOf(
+                                    "version" to "0.2.0",
+                                    "abis" to Build.SUPPORTED_ABIS.toList()
+                                )
+                            )
+                        }
+                    }
+
+                    "installApk" -> {
+                        val filePath = call.argument<String>("filePath")
+                        if (filePath.isNullOrEmpty() || !File(filePath).exists()) {
+                            result.error("MISSING_APK", "APK file not found", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                !packageManager.canRequestPackageInstalls()
+                            ) {
+                                val permIntent = Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                startActivity(permIntent)
+                                result.success("permission_required")
+                                return@setMethodCallHandler
+                            }
+
+                            val file = File(filePath)
+                            val uri = FileProvider.getUriForFile(
+                                applicationContext,
+                                "${applicationContext.packageName}.octave.fileprovider",
+                                file
+                            )
+                            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                                setDataAndType(uri, "application/vnd.android.package-archive")
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(installIntent)
+                            result.success("launched")
+                        } catch (t: Throwable) {
+                            result.error("INSTALL_FAILED", t.message ?: "Unable to launch installer", null)
+                        }
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "octave/power")
             .setMethodCallHandler { call, result ->
                 val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -218,6 +292,7 @@ class MainActivity : AudioServiceActivity() {
 
                     "shareImage" -> {
                         val imagePath = call.argument<String>("imagePath")
+                        val text = call.argument<String>("text")
                         if (imagePath.isNullOrEmpty() || !File(imagePath).exists()) {
                             result.error("MISSING_FILE", "Image file not found", null)
                             return@setMethodCallHandler
@@ -232,12 +307,118 @@ class MainActivity : AudioServiceActivity() {
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "image/png"
                                 putExtra(Intent.EXTRA_STREAM, uri)
+                                if (!text.isNullOrEmpty()) {
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                }
                                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                             }
-                            startActivity(Intent.createChooser(sendIntent, "Share Wrapped"))
+                            startActivity(Intent.createChooser(sendIntent, "Share"))
                             result.success(true)
                         } catch (t: Throwable) {
                             result.error("SHARE_FAILED", t.message ?: "Unable to share image", null)
+                        }
+                    }
+
+                    "shareToPackage" -> {
+                        val imagePath = call.argument<String>("imagePath")
+                        val targetPkg = call.argument<String>("packageName")
+                        val text = call.argument<String>("text")
+                        if (imagePath.isNullOrEmpty() || !File(imagePath).exists()) {
+                            result.error("MISSING_FILE", "Image file not found", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val file = File(imagePath)
+                            val uri = FileProvider.getUriForFile(
+                                applicationContext,
+                                "${applicationContext.packageName}.octave.fileprovider",
+                                file
+                            )
+                            val directIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/png"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                if (!text.isNullOrEmpty()) {
+                                    putExtra(Intent.EXTRA_TEXT, text)
+                                }
+                                if (!targetPkg.isNullOrEmpty()) {
+                                    setPackage(targetPkg)
+                                }
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                packageManager.queryIntentActivities(
+                                    directIntent,
+                                    PackageManager.ResolveInfoFlags.of(0)
+                                )
+                            } else {
+                                @Suppress("DEPRECATION")
+                                packageManager.queryIntentActivities(directIntent, 0)
+                            }
+                            if (resolved.isNotEmpty() && !targetPkg.isNullOrEmpty()) {
+                                grantUriPermission(
+                                    targetPkg,
+                                    uri,
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                )
+                                startActivity(directIntent)
+                                result.success("direct")
+                            } else {
+                                directIntent.setPackage(null)
+                                startActivity(Intent.createChooser(directIntent, "Share"))
+                                result.success("chooser")
+                            }
+                        } catch (t: Throwable) {
+                            result.error("SHARE_FAILED", t.message ?: "Unable to share image", null)
+                        }
+                    }
+
+                    "saveImageToGallery" -> {
+                        val imagePath = call.argument<String>("imagePath")
+                        val fileName = call.argument<String>("fileName") ?: "octave_share.png"
+                        if (imagePath.isNullOrEmpty() || !File(imagePath).exists()) {
+                            result.error("MISSING_FILE", "Image file not found", null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val srcFile = File(imagePath)
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                                val values = ContentValues().apply {
+                                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                                    put(
+                                        MediaStore.Images.Media.RELATIVE_PATH,
+                                        "${Environment.DIRECTORY_PICTURES}/Octave"
+                                    )
+                                }
+                                val uri = contentResolver.insert(
+                                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                                    values
+                                ) ?: throw IllegalStateException("Could not create MediaStore entry")
+                                contentResolver.openOutputStream(uri)?.use { out ->
+                                    srcFile.inputStream().use { input -> input.copyTo(out) }
+                                }
+                                result.success(true)
+                            } else {
+                                @Suppress("DEPRECATION")
+                                val dir = File(
+                                    Environment.getExternalStoragePublicDirectory(
+                                        Environment.DIRECTORY_PICTURES
+                                    ),
+                                    "Octave"
+                                )
+                                if (!dir.exists()) dir.mkdirs()
+                                val dest = File(dir, fileName)
+                                srcFile.copyTo(dest, overwrite = true)
+                                MediaScannerConnection.scanFile(
+                                    applicationContext,
+                                    arrayOf(dest.absolutePath),
+                                    arrayOf("image/png"),
+                                    null
+                                )
+                                result.success(true)
+                            }
+                        } catch (t: Throwable) {
+                            result.error("SAVE_FAILED", t.message ?: "Unable to save image", null)
                         }
                     }
 
