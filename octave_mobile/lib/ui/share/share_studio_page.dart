@@ -11,6 +11,7 @@ import '../../core/lyrics/lyrics_service.dart';
 import '../../core/models/music_models.dart';
 import '../../core/theme/artwork_color_controller.dart';
 import '../widgets/octave_logo.dart';
+import '../widgets/song_artwork.dart';
 
 enum ShareCardMode { song, lyrics }
 
@@ -528,15 +529,11 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
                       selected: _songBlurBackdrop,
                       onTap: () => setState(() => _songBlurBackdrop = true),
                       child: ClipOval(
-                        child: CachedNetworkImage(
-                          imageUrl: widget.song.thumbnailUrl.isNotEmpty
-                              ? widget.song.thumbnailUrl
-                              : widget.song.highResThumb,
+                        child: SongArtwork.fromSong(
+                          widget.song,
                           width: 34,
                           height: 34,
-                          fit: BoxFit.cover,
-                          errorWidget: (c, u, e) =>
-                              const Icon(Icons.music_note_rounded, size: 16),
+                          placeholderIconSize: 16,
                         ),
                       ),
                     ),
@@ -872,10 +869,10 @@ class _LyricsShareCard extends StatelessWidget {
                 ? Stack(
                     fit: StackFit.expand,
                     children: [
-                      CachedNetworkImage(
-                        imageUrl: artUrl,
+                      SongArtwork.fromSong(
+                        song,
                         fit: BoxFit.cover,
-                        errorWidget: (c, u, e) => Container(color: baseColor),
+                        placeholderIconSize: 48,
                       ),
                       BackdropFilter(
                         filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
@@ -916,17 +913,11 @@ class _LyricsShareCard extends StatelessWidget {
                   children: [
                     ClipRRect(
                       borderRadius: BorderRadius.circular(8),
-                      child: CachedNetworkImage(
-                        imageUrl: artUrl,
+                      child: SongArtwork.fromSong(
+                        song,
                         width: 40,
                         height: 40,
-                        fit: BoxFit.cover,
-                        errorWidget: (c, u, e) => Container(
-                          width: 40,
-                          height: 40,
-                          color: Colors.black26,
-                          child: Icon(Icons.music_note_rounded, color: fg),
-                        ),
+                        placeholderIconSize: 20,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -1060,21 +1051,11 @@ class _SongShareCard extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: CachedNetworkImage(
-              imageUrl: artUrl,
+            child: SongArtwork.fromSong(
+              song,
               width: 208,
               height: 208,
-              fit: BoxFit.cover,
-              errorWidget: (c, u, e) => Container(
-                width: 208,
-                height: 208,
-                color: Colors.white12,
-                child: const Icon(
-                  Icons.music_note_rounded,
-                  color: Colors.white54,
-                  size: 48,
-                ),
-              ),
+              placeholderIconSize: 48,
             ),
           ),
           const SizedBox(height: 12),

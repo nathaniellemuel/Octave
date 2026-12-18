@@ -106,19 +106,28 @@ class _AppShellState extends State<AppShell> {
         body: IndexedStack(
           index: _tabIndex,
           children: [
-            _TabNavigator(
-              navigatorKey: _navKeys[0],
-              child: HomePage(
-                onViewDownloads: _openDownloadsTab,
+            _AnimatedTabSlot(
+              active: _tabIndex == 0,
+              child: _TabNavigator(
+                navigatorKey: _navKeys[0],
+                child: HomePage(
+                  onViewDownloads: _openDownloadsTab,
+                ),
               ),
             ),
-            _TabNavigator(
-              navigatorKey: _navKeys[1],
-              child: SearchPage(onViewDownloads: _openDownloadsTab),
+            _AnimatedTabSlot(
+              active: _tabIndex == 1,
+              child: _TabNavigator(
+                navigatorKey: _navKeys[1],
+                child: SearchPage(onViewDownloads: _openDownloadsTab),
+              ),
             ),
-            _TabNavigator(
-              navigatorKey: _navKeys[2],
-              child: LibraryPage(tabNotifier: _libraryTabNotifier),
+            _AnimatedTabSlot(
+              active: _tabIndex == 2,
+              child: _TabNavigator(
+                navigatorKey: _navKeys[2],
+                child: LibraryPage(tabNotifier: _libraryTabNotifier),
+              ),
             ),
           ],
         ),
@@ -149,6 +158,31 @@ class _AppShellState extends State<AppShell> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _AnimatedTabSlot extends StatelessWidget {
+  const _AnimatedTabSlot({
+    required this.active,
+    required this.child,
+  });
+
+  final bool active;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedOpacity(
+      opacity: active ? 1.0 : 0.0,
+      duration: const Duration(milliseconds: 200),
+      curve: Curves.easeOutCubic,
+      child: AnimatedScale(
+        scale: active ? 1.0 : 0.985,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+        child: child,
       ),
     );
   }

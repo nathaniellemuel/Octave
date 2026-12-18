@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:octave_mobile/core/engine/youtube_engine.dart';
@@ -9,6 +10,7 @@ import 'package:octave_mobile/core/models/music_models.dart';
 import 'package:octave_mobile/core/player/equalizer_controller.dart';
 import 'package:octave_mobile/core/player/player_controller.dart';
 import 'package:octave_mobile/core/search/search_history_controller.dart';
+import 'package:octave_mobile/core/settings/settings_controller.dart';
 import 'package:octave_mobile/core/stats/listening_stats_controller.dart';
 import 'package:octave_mobile/core/update/update_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -291,7 +293,7 @@ void main() {
   });
 
   group('EqualizerController', () {
-    test('applies presets, updates bass boost, and persists across reloads', () async {
+    test('applies clean Bass Boost preset, resets bass on other presets, and persists', () async {
       SharedPreferences.setMockInitialValues({});
       final eq = EqualizerController();
       await eq.init();
@@ -299,15 +301,63 @@ void main() {
       await eq.applyPreset('Bass Boost');
       expect(eq.enabled, isTrue);
       expect(eq.preset, 'Bass Boost');
-      expect(eq.bassBoost, 600);
-      expect(eq.bands.first.levelMb, 650);
+      expect(eq.bassBoost, 300);
+      expect(eq.bands[0].levelMb, 450);
+      expect(eq.bands[1].levelMb, lessThanOrEqualTo(150));
 
       final reloaded = EqualizerController();
       await reloaded.init();
       expect(reloaded.enabled, isTrue);
       expect(reloaded.preset, 'Bass Boost');
-      expect(reloaded.bassBoost, 600);
-      expect(reloaded.bands.first.levelMb, 650);
+      expect(reloaded.bassBoost, 300);
+      expect(reloaded.bands[0].levelMb, 450);
+
+      await reloaded.applyPreset('Pop');
+      expect(reloaded.bassBoost, 0);
+    });
+  });
+
+  group('Artwork URLs & Pure Black UX', () {
+    test('upgradeArtworkUrl upgrades googleusercontent, ggpht, and ytimg URLs with fallbacks', () {
+      expect(
+        upgradeArtworkUrl('https://lh3.googleusercontent.com/abc=w60-h60-l90-rj'),
+        'https://lh3.googleusercontent.com/abc=w1200-h1200-l90-rj',
+      );
+      expect(
+        upgradeArtworkUrl('https://yt3.ggpht.com/xyz=s120-c-k-c0x00ffffff-no-rj'),
+        'https://yt3.ggpht.com/xyz=w1200-h1200-l90-rj',
+      );
+
+      const ytSong = Song(
+        videoId: 'qU9mHegkTc4',
+        title: '505',
+        artist: 'Arctic Monkeys',
+        thumbnailUrl: 'https://i.ytimg.com/vi/qU9mHegkTc4/hqdefault.jpg',
+      );
+      expect(
+        ytSong.highResThumb,
+        'https://i.ytimg.com/vi/qU9mHegkTc4/maxresdefault.jpg',
+      );
+      expect(
+        ytSong.artworkFallbackUrls,
+        [
+          'https://i.ytimg.com/vi/qU9mHegkTc4/maxresdefault.jpg',
+          'https://i.ytimg.com/vi/qU9mHegkTc4/sddefault.jpg',
+          'https://i.ytimg.com/vi/qU9mHegkTc4/hqdefault.jpg',
+        ],
+      );
+    });
+
+    test('setPureBlack(true) switches ThemeMode.light to ThemeMode.dark', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsController();
+      await settings.load();
+      await settings.setThemeMode(ThemeMode.light);
+      expect(settings.themeMode, ThemeMode.light);
+
+      await settings.setPureBlack(true);
+      expect(settings.pureBlack, isTrue);
+      expect(settings.themeMode, ThemeMode.dark);
     });
   });
 }

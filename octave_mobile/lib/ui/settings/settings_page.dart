@@ -356,7 +356,14 @@ class AppearanceSettingsPage extends StatelessWidget {
                     title: const Text('Pure black'),
                     subtitle: const Text('Use true AMOLED black in dark mode'),
                     value: settings.pureBlack,
-                    onChanged: settings.setPureBlack,
+                    onChanged: (value) {
+                      final isCurrentlyLight =
+                          Theme.of(context).brightness == Brightness.light;
+                      settings.setPureBlack(
+                        value,
+                        forceDarkMode: isCurrentlyLight,
+                      );
+                    },
                   ),
                 ],
               ),

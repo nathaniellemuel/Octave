@@ -43,28 +43,29 @@ class ArtworkColorController extends ChangeNotifier {
       return;
     }
 
-    final url = song.highResThumb.isNotEmpty
-        ? song.highResThumb
-        : song.thumbnailUrl;
-    if (url.isEmpty) return;
+    final urls = song.artworkFallbackUrls;
+    if (urls.isEmpty) return;
 
-    unawaited(_extractForSong(song.videoId, url));
+    unawaited(_extractForSong(song.videoId, urls));
   }
 
-  Future<void> _extractForSong(String videoId, String url) async {
-    try {
-      final scheme = await ColorScheme.fromImageProvider(
-        provider: CachedNetworkImageProvider(url),
-        brightness: Brightness.dark,
-      );
-      final seed = scheme.primary;
-      _seedCache[videoId] = seed;
-      _paletteCache[url] = _buildSwatches(scheme);
-      if (_currentVideoId == videoId && _activeSeedColor != seed) {
-        _activeSeedColor = seed;
-        notifyListeners();
-      }
-    } catch (_) {}
+  Future<void> _extractForSong(String videoId, List<String> urls) async {
+    for (final url in urls) {
+      try {
+        final scheme = await ColorScheme.fromImageProvider(
+          provider: CachedNetworkImageProvider(url),
+          brightness: Brightness.dark,
+        );
+        final seed = scheme.primary;
+        _seedCache[videoId] = seed;
+        _paletteCache[url] = _buildSwatches(scheme);
+        if (_currentVideoId == videoId && _activeSeedColor != seed) {
+          _activeSeedColor = seed;
+          notifyListeners();
+        }
+        return;
+      } catch (_) {}
+    }
   }
 
   Future<List<Color>> extractPalette(String imageUrl) async {

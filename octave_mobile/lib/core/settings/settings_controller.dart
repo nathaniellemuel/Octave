@@ -98,8 +98,12 @@ class SettingsController extends ChangeNotifier {
     await _prefs?.setBool(_kDynamicColor, false);
   }
 
-  Future<void> setPureBlack(bool value) async {
+  Future<void> setPureBlack(bool value, {bool forceDarkMode = false}) async {
     _pureBlack = value;
+    if (value && (_themeMode == ThemeMode.light || forceDarkMode)) {
+      _themeMode = ThemeMode.dark;
+      await _prefs?.setString(_kThemeMode, 'dark');
+    }
     notifyListeners();
     await _prefs?.setBool(_kPureBlack, value);
   }

@@ -47,12 +47,12 @@ class EqualizerController extends ChangeNotifier {
 
   static const Map<String, List<int>> presets = {
     'Flat': [0, 0, 0, 0, 0],
-    'Bass Boost': [650, 400, 0, 100, 150],
-    'Pop': [-100, 250, 450, 250, -100],
-    'Rock': [500, 250, -150, 300, 500],
-    'Jazz': [350, 200, -100, 200, 400],
-    'Vocal': [-200, 100, 500, 350, 100],
-    'Electronic': [550, 300, 0, 250, 550],
+    'Bass Boost': [450, 100, 0, 200, 250],
+    'Pop': [-50, 150, 350, 250, 100],
+    'Rock': [400, 150, -100, 250, 400],
+    'Jazz': [300, 150, -50, 200, 300],
+    'Vocal': [-150, 50, 400, 350, 150],
+    'Electronic': [450, 150, 0, 250, 450],
   };
 
   static const List<EqBand> _defaultBands = [
@@ -188,11 +188,11 @@ class EqualizerController extends ChangeNotifier {
       _bands[i] = _bands[i].copyWith(levelMb: target);
     }
 
-    if (presetName == 'Bass Boost') {
-      _bassBoost = 600;
-    } else if (presetName == 'Flat') {
-      _bassBoost = 0;
-    }
+    _bassBoost = switch (presetName) {
+      'Bass Boost' => 300,
+      'Electronic' => 200,
+      _ => 0,
+    };
 
     notifyListeners();
     await _syncAllToNative();

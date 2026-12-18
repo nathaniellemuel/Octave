@@ -1,3 +1,28 @@
+String upgradeArtworkUrl(String url, {String? videoId, int size = 1200}) {
+  final trimmed = url.trim();
+  if (trimmed.contains('googleusercontent.com') ||
+      trimmed.contains('ggpht.com')) {
+    final sizePattern = RegExp(r'=(w\d+-h\d+|s\d+)[^?]*$');
+    if (sizePattern.hasMatch(trimmed)) {
+      return trimmed.replaceFirst(sizePattern, '=w$size-h$size-l90-rj');
+    }
+    if (!trimmed.contains('=')) {
+      return '$trimmed=w$size-h$size-l90-rj';
+    }
+    return trimmed;
+  }
+  if (trimmed.contains('ytimg.com') ||
+      (trimmed.isEmpty && videoId != null && videoId.isNotEmpty)) {
+    final vid = (videoId != null && videoId.isNotEmpty)
+        ? videoId
+        : RegExp(r'/vi/([^/]+)/').firstMatch(trimmed)?.group(1);
+    if (vid != null && vid.isNotEmpty) {
+      return 'https://i.ytimg.com/vi/$vid/maxresdefault.jpg';
+    }
+  }
+  return trimmed;
+}
+
 class Song {
   const Song({
     required this.videoId,
@@ -21,17 +46,25 @@ class Song {
 
   bool get isLocal => localFilePath != null && localFilePath!.isNotEmpty;
 
-  String get highResThumb {
-    if (thumbnailUrl.contains('lh3.googleusercontent.com')) {
-      return thumbnailUrl.replaceFirst(
-        RegExp(r'=w\d+-h\d+.*$'),
-        '=w544-h544-l90-rj',
-      );
+  String get highResThumb =>
+      upgradeArtworkUrl(thumbnailUrl, videoId: videoId, size: 1200);
+
+  List<String> get artworkFallbackUrls {
+    final urls = <String>[];
+    void addUnique(String candidate) {
+      if (candidate.isNotEmpty && !urls.contains(candidate)) {
+        urls.add(candidate);
+      }
     }
-    if (thumbnailUrl.contains('ytimg.com') || thumbnailUrl.isEmpty) {
-      return 'https://i.ytimg.com/vi/$videoId/hqdefault.jpg';
+
+    final primary = highResThumb;
+    addUnique(primary);
+    if (primary.contains('ytimg.com') && videoId.isNotEmpty) {
+      addUnique('https://i.ytimg.com/vi/$videoId/sddefault.jpg');
+      addUnique('https://i.ytimg.com/vi/$videoId/hqdefault.jpg');
     }
-    return thumbnailUrl;
+    addUnique(thumbnailUrl);
+    return urls;
   }
 
   String get durationLabel {
@@ -118,15 +151,7 @@ class MusicCollection {
   final String thumbnailUrl;
   final CollectionType type;
 
-  String get highResThumb {
-    if (thumbnailUrl.contains('lh3.googleusercontent.com')) {
-      return thumbnailUrl.replaceFirst(
-        RegExp(r'=w\d+-h\d+.*$'),
-        '=w544-h544-l90-rj',
-      );
-    }
-    return thumbnailUrl;
-  }
+  String get highResThumb => upgradeArtworkUrl(thumbnailUrl, size: 1080);
 }
 
 class HomeChip {
@@ -176,13 +201,5 @@ class CollectionDetail {
   final String thumbnailUrl;
   final List<Song> songs;
 
-  String get highResThumb {
-    if (thumbnailUrl.contains('lh3.googleusercontent.com')) {
-      return thumbnailUrl.replaceFirst(
-        RegExp(r'=w\d+-h\d+.*$'),
-        '=w544-h544-l90-rj',
-      );
-    }
-    return thumbnailUrl;
-  }
+  String get highResThumb => upgradeArtworkUrl(thumbnailUrl, size: 1080);
 }

@@ -13,6 +13,7 @@ import '../../core/stats/listening_stats_controller.dart';
 import '../collection/collection_page.dart';
 import '../history/history_page.dart';
 import '../settings/settings_page.dart';
+import '../widgets/expressive_refresh_indicator.dart';
 import '../widgets/octave_logo.dart';
 import '../widgets/song_tile.dart';
 import '../wrapped/wrapped_home_card.dart';
@@ -260,7 +261,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ],
             ),
           Expanded(
-            child: RefreshIndicator(
+            child: ExpressiveRefreshIndicator(
               onRefresh: () => _load(
                 forceRefresh: true,
                 moodParams: _selectedMoodParams,
@@ -322,6 +323,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final speedDialSongs = _collectSpeedDialSongs(recent, liked, sections);
 
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(
+          decelerationRate: ScrollDecelerationRate.fast,
+        ),
+      ),
       padding: const EdgeInsets.only(bottom: 112),
       children: [
         Padding(

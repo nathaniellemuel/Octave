@@ -43,6 +43,8 @@ class MainActivity : AudioServiceActivity() {
     private val canceledIds = mutableSetOf<String>()
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
+    private var eqEnabled: Boolean = false
+    private var bassStrength: Int = 0
 
     private fun ensureAudioEffects(): Boolean {
         if (equalizer != null) return true
@@ -194,10 +196,11 @@ class MainActivity : AudioServiceActivity() {
 
                     "setEnabled" -> {
                         val enabled = call.argument<Boolean>("enabled") ?: false
+                        eqEnabled = enabled
                         if (ensureAudioEffects()) {
                             try {
                                 equalizer?.enabled = enabled
-                                bassBoost?.enabled = enabled
+                                bassBoost?.enabled = enabled && bassStrength > 0
                                 result.success(true)
                             } catch (_: Throwable) {
                                 result.success(false)
@@ -227,10 +230,13 @@ class MainActivity : AudioServiceActivity() {
 
                     "setBassBoost" -> {
                         val strength = (call.argument<Int>("strength") ?: 0).coerceIn(0, 1000)
+                        bassStrength = strength
                         val bb = bassBoost
                         if (bb != null) {
                             try {
-                                bb.setStrength(strength.toShort())
+                                val scaled = (strength * 0.6).toInt().coerceIn(0, 600)
+                                bb.setStrength(scaled.toShort())
+                                bb.enabled = eqEnabled && strength > 0
                                 result.success(true)
                             } catch (_: Throwable) {
                                 result.success(false)
@@ -273,14 +279,14 @@ class MainActivity : AudioServiceActivity() {
                             }
                             result.success(
                                 mapOf(
-                                    "version" to (pkgInfo.versionName ?: "0.2.0"),
+                                    "version" to (pkgInfo.versionName ?: "0.3.0"),
                                     "abis" to Build.SUPPORTED_ABIS.toList()
                                 )
                             )
                         } catch (t: Throwable) {
                             result.success(
                                 mapOf(
-                                    "version" to "0.2.0",
+                                    "version" to "0.3.0",
                                     "abis" to Build.SUPPORTED_ABIS.toList()
                                 )
                             )

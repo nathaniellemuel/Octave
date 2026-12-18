@@ -1,4 +1,3 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
@@ -11,6 +10,7 @@ import '../../core/player/player_controller.dart';
 import '../share/share_studio_page.dart';
 import '../widgets/download_action.dart';
 import '../widgets/playlist_sheets.dart';
+import '../widgets/song_artwork.dart';
 import 'queue_sheet.dart';
 
 class NowPlayingPage extends StatefulWidget {
@@ -122,11 +122,21 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         .clamp(0.0, durationMs > 0 ? durationMs : 1.0);
     final task = downloads.taskFor(song.videoId);
 
-    return Scaffold(
-      backgroundColor: Color.alphaBlend(
+    final compactActionStyle = FilledButton.styleFrom(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
+      minimumSize: const Size(0, 42),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    );
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 450),
+      curve: Curves.easeOutCubic,
+      color: Color.alphaBlend(
         theme.colorScheme.primaryContainer.withValues(alpha: 0.28),
         theme.colorScheme.surface,
       ),
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         leading: IconButton(
@@ -171,45 +181,45 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.symmetric(horizontal: 20),
           child: Column(
             children: [
               const SizedBox(height: 8),
               Expanded(
                 child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 280),
+                  duration: const Duration(milliseconds: 320),
+                  switchInCurve: Curves.easeOutCubic,
+                  switchOutCurve: Curves.easeInCubic,
+                  transitionBuilder: (child, anim) => FadeTransition(
+                    opacity: anim,
+                    child: ScaleTransition(
+                      scale: Tween<double>(begin: 0.96, end: 1.0).animate(anim),
+                      child: child,
+                    ),
+                  ),
                   child: _showLyrics
                       ? _buildLyricsPanel(theme, player)
-                      : Center(
+                      : GestureDetector(
                           key: ValueKey('art-${song.videoId}'),
-                          child: AspectRatio(
-                            aspectRatio: 1,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 340),
-                              child: Hero(
-                                tag: 'artwork-${song.videoId}',
-                                child: Material(
-                                  elevation: 6,
-                                  borderRadius: BorderRadius.circular(24),
-                                  clipBehavior: Clip.antiAlias,
-                                  child: CachedNetworkImage(
-                                    imageUrl: song.highResThumb,
-                                    fit: BoxFit.cover,
-                                    placeholder: (ctx, url) => Container(
-                                      color: theme
-                                          .colorScheme.surfaceContainerHighest,
-                                      child: const Icon(
-                                        Icons.music_note_rounded,
-                                        size: 72,
-                                      ),
-                                    ),
-                                    errorWidget: (ctx, url, err) => Container(
-                                      color: theme
-                                          .colorScheme.surfaceContainerHighest,
-                                      child: const Icon(
-                                        Icons.music_note_rounded,
-                                        size: 72,
-                                      ),
+                          onVerticalDragEnd: (details) {
+                            if ((details.primaryVelocity ?? 0) > 350) {
+                              Navigator.of(context).pop();
+                            }
+                          },
+                          child: Center(
+                            child: AspectRatio(
+                              aspectRatio: 1,
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 340),
+                                child: Hero(
+                                  tag: 'artwork-${song.videoId}',
+                                  child: Material(
+                                    elevation: 6,
+                                    borderRadius: BorderRadius.circular(24),
+                                    clipBehavior: Clip.antiAlias,
+                                    child: SongArtwork.fromSong(
+                                      song,
+                                      placeholderIconSize: 72,
                                     ),
                                   ),
                                 ),
@@ -365,21 +375,32 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                         padding: EdgeInsets.zero,
                       ),
                       onPressed: player.togglePlay,
-                      child: player.buffering
-                          ? SizedBox(
-                              width: 28,
-                              height: 28,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 3,
-                                color: theme.colorScheme.onPrimary,
+                      child: AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 200),
+                        switchInCurve: Curves.easeOutCubic,
+                        switchOutCurve: Curves.easeInCubic,
+                        transitionBuilder: (child, anim) => ScaleTransition(
+                          scale: anim,
+                          child: FadeTransition(opacity: anim, child: child),
+                        ),
+                        child: player.buffering
+                            ? SizedBox(
+                                key: const ValueKey('buffering'),
+                                width: 28,
+                                height: 28,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 3,
+                                  color: theme.colorScheme.onPrimary,
+                                ),
+                              )
+                            : Icon(
+                                player.playing
+                                    ? Icons.pause_rounded
+                                    : Icons.play_arrow_rounded,
+                                key: ValueKey(player.playing ? 'pause' : 'play'),
+                                size: 38,
                               ),
-                            )
-                          : Icon(
-                              player.playing
-                                  ? Icons.pause_rounded
-                                  : Icons.play_arrow_rounded,
-                              size: 38,
-                            ),
+                      ),
                     ),
                   ),
                   IconButton(
@@ -404,46 +425,75 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
               ),
               const SizedBox(height: 16),
               Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  if (song.isLocal)
-                    FilledButton.tonalIcon(
-                      onPressed: null,
-                      icon: const Icon(Icons.offline_pin_rounded),
-                      label: const Text('Offline'),
-                    )
-                  else
-                    _DownloadButton(
-                      task: task,
-                      onPressed: () => triggerSongDownload(
-                        context,
-                        song,
-                        onViewDownloads: () {
-                          Navigator.of(context).pop();
-                          widget.onViewDownloads?.call();
-                        },
+                  Expanded(
+                    child: song.isLocal
+                        ? FilledButton.tonalIcon(
+                            style: compactActionStyle,
+                            onPressed: null,
+                            icon: const Icon(Icons.offline_pin_rounded, size: 18),
+                            label: const Text(
+                              'Offline',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              softWrap: false,
+                            ),
+                          )
+                        : _DownloadButton(
+                            task: task,
+                            style: compactActionStyle,
+                            onPressed: () => triggerSongDownload(
+                              context,
+                              song,
+                              onViewDownloads: () {
+                                Navigator.of(context).pop();
+                                widget.onViewDownloads?.call();
+                              },
+                            ),
+                          ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: IconButton.filledTonal(
+                      padding: EdgeInsets.zero,
+                      tooltip: _showLyrics ? 'Hide lyrics' : 'Lyrics',
+                      icon: Icon(
+                        Icons.lyrics_rounded,
+                        size: 20,
+                        color: _showLyrics ? theme.colorScheme.primary : null,
+                      ),
+                      onPressed: () {
+                        setState(() => _showLyrics = !_showLyrics);
+                        if (_showLyrics) _ensureLyrics(song);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  SizedBox(
+                    width: 42,
+                    height: 42,
+                    child: IconButton.filledTonal(
+                      padding: EdgeInsets.zero,
+                      tooltip: 'Add to playlist',
+                      icon: const Icon(Icons.playlist_add_rounded, size: 20),
+                      onPressed: () => showAddToPlaylistSheet(context, [song]),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      style: compactActionStyle,
+                      onPressed: () => _openQueue(context),
+                      icon: const Icon(Icons.queue_music_rounded, size: 18),
+                      label: Text(
+                        'Queue (${player.queue.length})',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        softWrap: false,
                       ),
                     ),
-                  IconButton.filledTonal(
-                    tooltip: _showLyrics ? 'Hide lyrics' : 'Lyrics',
-                    icon: Icon(
-                      Icons.lyrics_rounded,
-                      color: _showLyrics ? theme.colorScheme.primary : null,
-                    ),
-                    onPressed: () {
-                      setState(() => _showLyrics = !_showLyrics);
-                      if (_showLyrics) _ensureLyrics(song);
-                    },
-                  ),
-                  IconButton.filledTonal(
-                    tooltip: 'Add to playlist',
-                    icon: const Icon(Icons.playlist_add_rounded),
-                    onPressed: () => showAddToPlaylistSheet(context, [song]),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: () => _openQueue(context),
-                    icon: const Icon(Icons.queue_music_rounded),
-                    label: Text('Queue (${player.queue.length})'),
                   ),
                 ],
               ),
@@ -451,6 +501,7 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
             ],
           ),
         ),
+      ),
       ),
     );
   }
@@ -652,18 +703,29 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
 }
 
 class _DownloadButton extends StatelessWidget {
-  const _DownloadButton({required this.task, required this.onPressed});
+  const _DownloadButton({
+    required this.task,
+    required this.onPressed,
+    required this.style,
+  });
 
   final DownloadTask? task;
   final VoidCallback onPressed;
+  final ButtonStyle style;
 
   @override
   Widget build(BuildContext context) {
     if (task == null) {
       return FilledButton.tonalIcon(
+        style: style,
         onPressed: onPressed,
-        icon: const Icon(Icons.download_rounded),
-        label: const Text('Download'),
+        icon: const Icon(Icons.download_rounded, size: 18),
+        label: const Text(
+          'Download',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          softWrap: false,
+        ),
       );
     }
     switch (task!.status) {
@@ -671,29 +733,47 @@ class _DownloadButton extends StatelessWidget {
       case DownloadStatus.downloading:
         final pct = (task!.progress * 100).round();
         return FilledButton.tonalIcon(
+          style: style,
           onPressed: null,
           icon: SizedBox(
-            width: 16,
-            height: 16,
+            width: 15,
+            height: 15,
             child: CircularProgressIndicator(
               value: task!.progress > 0 ? task!.progress : null,
               strokeWidth: 2,
             ),
           ),
-          label: Text(pct > 0 ? '$pct%' : 'Downloading…'),
+          label: Text(
+            pct > 0 ? '$pct%' : 'Saving…',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            softWrap: false,
+          ),
         );
       case DownloadStatus.done:
         return FilledButton.tonalIcon(
+          style: style,
           onPressed: null,
-          icon: const Icon(Icons.download_done_rounded),
-          label: const Text('Downloaded'),
+          icon: const Icon(Icons.download_done_rounded, size: 18),
+          label: const Text(
+            'Saved',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            softWrap: false,
+          ),
         );
       case DownloadStatus.failed:
       case DownloadStatus.canceled:
         return FilledButton.tonalIcon(
+          style: style,
           onPressed: onPressed,
-          icon: const Icon(Icons.refresh_rounded),
-          label: const Text('Retry'),
+          icon: const Icon(Icons.refresh_rounded, size: 18),
+          label: const Text(
+            'Retry',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            softWrap: false,
+          ),
         );
     }
   }

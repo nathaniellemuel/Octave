@@ -26,6 +26,7 @@ class OctaveApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           themeMode: settings.themeMode,
           themeAnimationDuration: const Duration(milliseconds: 450),
+          themeAnimationCurve: Curves.easeOutCubic,
           theme: AppTheme.build(
             brightness: Brightness.light,
             dynamicSeedColor: useArtworkSeed ? artworkSeed : lightDynamic?.primary,

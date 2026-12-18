@@ -1,7 +1,8 @@
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../core/models/music_models.dart';
 import '../../core/player/player_controller.dart';
+import '../widgets/song_artwork.dart';
 import 'now_playing_page.dart';
 
 class MiniPlayer extends StatelessWidget {
@@ -12,16 +13,30 @@ class MiniPlayer extends StatelessWidget {
   void _openNowPlaying(BuildContext context) {
     Navigator.of(context, rootNavigator: true).push(
       PageRouteBuilder<void>(
+        transitionDuration: const Duration(milliseconds: 380),
+        reverseTransitionDuration: const Duration(milliseconds: 320),
         pageBuilder: (ctx, anim, secAnim) =>
             NowPlayingPage(onViewDownloads: onViewDownloads),
         transitionsBuilder: (ctx, anim, secAnim, child) {
-          final tween = Tween<Offset>(
+          final slide = Tween<Offset>(
             begin: const Offset(0, 1),
             end: Offset.zero,
-          ).chain(CurveTween(curve: Curves.easeOutCubic));
-          return SlideTransition(
-            position: anim.drive(tween),
-            child: child,
+          ).animate(
+            CurvedAnimation(
+              parent: anim,
+              curve: Curves.easeOutQuart,
+              reverseCurve: Curves.easeInCubic,
+            ),
+          );
+          final fade = Tween<double>(begin: 0.88, end: 1.0).animate(
+            CurvedAnimation(parent: anim, curve: Curves.easeOut),
+          );
+          return FadeTransition(
+            opacity: fade,
+            child: SlideTransition(
+              position: slide,
+              child: child,
+            ),
           );
         },
       ),
@@ -32,8 +47,18 @@ class MiniPlayer extends StatelessWidget {
   Widget build(BuildContext context) {
     final player = context.watch<PlayerController>();
     final song = player.current;
-    if (song == null) return const SizedBox.shrink();
 
+    return AnimatedSize(
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutCubic,
+      alignment: Alignment.bottomCenter,
+      child: song == null
+          ? const SizedBox.shrink()
+          : _buildBar(context, player, song),
+    );
+  }
+
+  Widget _buildBar(BuildContext context, PlayerController player, Song song) {
     final theme = Theme.of(context);
     final totalMs = player.duration.inMilliseconds;
     final posMs = player.position.inMilliseconds;
@@ -64,19 +89,11 @@ class MiniPlayer extends StatelessWidget {
                       tag: 'artwork-${song.videoId}',
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(10),
-                        child: CachedNetworkImage(
-                          imageUrl: song.thumbnailUrl.isNotEmpty
-                              ? song.thumbnailUrl
-                              : song.highResThumb,
+                        child: SongArtwork.fromSong(
+                          song,
                           width: 44,
                           height: 44,
-                          fit: BoxFit.cover,
-                          errorWidget: (ctx, url, err) => Container(
-                            width: 44,
-                            height: 44,
-                            color: theme.colorScheme.surfaceContainerHighest,
-                            child: const Icon(Icons.music_note_rounded, size: 20),
-                          ),
+                          placeholderIconSize: 20,
                         ),
                       ),
                     ),
