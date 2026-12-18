@@ -385,7 +385,7 @@ class LyricsService {
       final uri = Uri.https('lrclib.net', '/api/get', params);
       final resp = await client.get(
         uri,
-        headers: const {'User-Agent': 'Octave/0.3.0'},
+        headers: const {'User-Agent': 'Octave/0.3.1'},
       ).timeout(const Duration(seconds: 7));
       if (resp.statusCode != 200) return null;
       final decoded = jsonDecode(resp.body);
@@ -413,7 +413,7 @@ class LyricsService {
       final uri = Uri.https('lrclib.net', '/api/search', params);
       final resp = await client.get(
         uri,
-        headers: const {'User-Agent': 'Octave/0.3.0'},
+        headers: const {'User-Agent': 'Octave/0.3.1'},
       ).timeout(const Duration(seconds: 8));
       if (resp.statusCode != 200) return null;
 

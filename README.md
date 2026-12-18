@@ -3,7 +3,7 @@
 <h4 align="center">A clean, Material You YouTube Music player for Android.</h4>
 <p align="center">
     <a href="https://github.com/nathaniellemuel/Octave/releases/latest">
-        <img alt="Latest Version" src="https://img.shields.io/static/v1?label=version&message=v0.3.0&color=4285F4&style=flat">
+        <img alt="Latest Version" src="https://img.shields.io/static/v1?label=version&message=v0.3.1&color=4285F4&style=flat">
     </a>
     <a href="https://github.com/nathaniellemuel/Octave/releases">
         <img alt="Releases" src="https://img.shields.io/github/downloads/nathaniellemuel/Octave/total.svg?color=0F9D58&style=flat">
