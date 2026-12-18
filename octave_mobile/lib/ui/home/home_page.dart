@@ -46,6 +46,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int _speedDialPage = 0;
   late String _greetingText;
   Timer? _clockTimer;
+  List<Song> _recommended = const [];
+  String? _recommendedSeedTitle;
+  String? _recommendedSeedId;
 
   @override
   void initState() {
@@ -103,6 +106,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _loading = false;
         _moodLoading = false;
       });
+      if (moodParams == null) {
+        unawaited(_loadRecommendations(force: forceRefresh));
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -111,6 +117,40 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         _moodLoading = false;
       });
     }
+  }
+
+  Future<void> _loadRecommendations({bool force = false}) async {
+    final stats = context.read<ListeningStatsController>();
+    final top = stats.topSongs(StatsRange.month, limit: 3);
+    final seed = top.isNotEmpty
+        ? top.first.song
+        : (stats.recentlyPlayed(limit: 1).isNotEmpty
+            ? stats.recentlyPlayed(limit: 1).first
+            : null);
+    if (seed == null || seed.videoId.isEmpty) return;
+    if (!force && _recommendedSeedId == seed.videoId && _recommended.isNotEmpty) {
+      return;
+    }
+
+    try {
+      final radio = await context.read<MusicRepository>().radio(seed.videoId);
+      if (!mounted) return;
+      final seen = <String>{seed.videoId};
+      final filtered = <Song>[];
+      for (final s in radio) {
+        if (s.videoId.isNotEmpty && seen.add(s.videoId)) {
+          filtered.add(s);
+          if (filtered.length >= 12) break;
+        }
+      }
+      if (filtered.isNotEmpty) {
+        setState(() {
+          _recommended = filtered;
+          _recommendedSeedId = seed.videoId;
+          _recommendedSeedTitle = seed.title;
+        });
+      }
+    } catch (_) {}
   }
 
   void _openCollection(MusicCollection col) {
@@ -338,6 +378,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           _buildSpeedDial(context, theme, player, speedDialSongs),
         if (recent.isNotEmpty && _selectedMoodParams == null)
           _buildRecentlyPlayed(theme, player, recent),
+        if (_recommended.isNotEmpty && _selectedMoodParams == null)
+          _buildSection(
+            context,
+            theme,
+            player,
+            HomeSection(
+              title: _recommendedSeedTitle != null
+                  ? 'Similar to $_recommendedSeedTitle'
+                  : 'Recommended for you',
+              items: _recommended,
+            ),
+          ),
         if (sections.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 80),

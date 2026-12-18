@@ -7,6 +7,7 @@ import 'package:octave_mobile/core/innertube/transport.dart';
 import 'package:octave_mobile/core/library/liked_songs_controller.dart';
 import 'package:octave_mobile/core/library/playlists_controller.dart';
 import 'package:octave_mobile/core/models/music_models.dart';
+import 'package:octave_mobile/core/player/equalizer_controller.dart';
 import 'package:octave_mobile/core/player/player_controller.dart';
 import 'package:octave_mobile/core/search/search_history_controller.dart';
 import 'package:octave_mobile/core/settings/settings_controller.dart';
@@ -80,6 +81,7 @@ void main() {
     final searchHistory = SearchHistoryController();
     final artworkColor = ArtworkColorController(player);
     final updater = UpdateController();
+    final equalizer = EqualizerController();
 
     tester.view.physicalSize = const Size(360, 800);
     tester.view.devicePixelRatio = 1.0;
@@ -105,6 +107,7 @@ void main() {
           ChangeNotifierProvider.value(value: searchHistory),
           ChangeNotifierProvider.value(value: artworkColor),
           ChangeNotifierProvider.value(value: updater),
+          ChangeNotifierProvider.value(value: equalizer),
         ],
         child: MaterialApp(
           theme: AppTheme.build(

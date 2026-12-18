@@ -6,6 +6,7 @@ import 'package:octave_mobile/core/innertube/music_repository.dart';
 import 'package:octave_mobile/core/innertube/transport.dart';
 import 'package:octave_mobile/core/lyrics/lyrics_service.dart';
 import 'package:octave_mobile/core/models/music_models.dart';
+import 'package:octave_mobile/core/player/equalizer_controller.dart';
 import 'package:octave_mobile/core/player/player_controller.dart';
 import 'package:octave_mobile/core/search/search_history_controller.dart';
 import 'package:octave_mobile/core/stats/listening_stats_controller.dart';
@@ -286,6 +287,27 @@ void main() {
       expect(UpdateController.isNewerVersion('1.0.0', '0.9.9'), isTrue);
       expect(UpdateController.isNewerVersion('0.2.0', '0.2.0'), isFalse);
       expect(UpdateController.isNewerVersion('0.1.9', '0.2.0'), isFalse);
+    });
+  });
+
+  group('EqualizerController', () {
+    test('applies presets, updates bass boost, and persists across reloads', () async {
+      SharedPreferences.setMockInitialValues({});
+      final eq = EqualizerController();
+      await eq.init();
+
+      await eq.applyPreset('Bass Boost');
+      expect(eq.enabled, isTrue);
+      expect(eq.preset, 'Bass Boost');
+      expect(eq.bassBoost, 600);
+      expect(eq.bands.first.levelMb, 650);
+
+      final reloaded = EqualizerController();
+      await reloaded.init();
+      expect(reloaded.enabled, isTrue);
+      expect(reloaded.preset, 'Bass Boost');
+      expect(reloaded.bassBoost, 600);
+      expect(reloaded.bands.first.levelMb, 650);
     });
   });
 }

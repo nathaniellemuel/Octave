@@ -219,6 +219,7 @@ class ShareStudioSheet extends StatefulWidget {
 
 class _ShareStudioSheetState extends State<ShareStudioSheet> {
   static const _shareChannel = MethodChannel('octave/share');
+  static const _powerChannel = MethodChannel('octave/power');
 
   final GlobalKey _captureKey = GlobalKey();
   late ShareCardMode _mode;
@@ -230,6 +231,29 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
   TextAlign _textAlign = TextAlign.left;
   bool _songBlurBackdrop = true;
   bool _busy = false;
+  String? _toastMessage;
+  bool _toastError = false;
+  Timer? _toastTimer;
+
+  @override
+  void dispose() {
+    _toastTimer?.cancel();
+    super.dispose();
+  }
+
+  void _showToast(String message, {bool isError = false}) {
+    _toastTimer?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _toastMessage = message;
+      _toastError = isError;
+    });
+    _toastTimer = Timer(const Duration(milliseconds: 2400), () {
+      if (mounted) {
+        setState(() => _toastMessage = null);
+      }
+    });
+  }
 
   bool get _hasLyrics =>
       (widget.allLyrics != null && widget.allLyrics!.isNotEmpty) ||
@@ -337,10 +361,10 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
   Future<void> _copyLink() async {
     final url = 'https://music.youtube.com/watch?v=${widget.song.videoId}';
     await Clipboard.setData(ClipboardData(text: url));
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Song link copied to clipboard')),
+    unawaited(
+      _powerChannel.invokeMethod<bool>('vibrateTick').catchError((_) => false),
     );
+    _showToast('Song link copied to clipboard');
   }
 
   Future<void> _shareAction(String target) async {
@@ -383,11 +407,12 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
           'fileName':
               'octave_${_mode.name}_${DateTime.now().millisecondsSinceEpoch}.png',
         });
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Saved to Pictures/Octave')),
-          );
-        }
+        unawaited(
+          _powerChannel
+              .invokeMethod<bool>('vibrateTick')
+              .catchError((_) => false),
+        );
+        _showToast('Image saved to Pictures/Octave');
       } else {
         await _shareChannel.invokeMethod<bool>('shareImage', {
           'imagePath': path,
@@ -395,11 +420,7 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
         });
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Share failed: $e')),
-        );
-      }
+      _showToast('Share failed: $e', isError: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -412,11 +433,13 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
     return ConstrainedBox(
       constraints: BoxConstraints(maxHeight: maxH),
       child: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+        child: Stack(
+          children: [
+            SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
               RepaintBoundary(
                 key: _captureKey,
                 child: ColoredBox(
@@ -602,6 +625,74 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
               ),
             ],
           ),
+        ),
+            if (_toastMessage != null)
+              Positioned(
+                left: 20,
+                right: 20,
+                top: 8,
+                child: IgnorePointer(
+                  child: Center(
+                    child: AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 220),
+                      child: Container(
+                        key: ValueKey(_toastMessage),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _toastError
+                              ? const Color(0xFF5A1E1E)
+                              : const Color(0xFF1D3B2A),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                            color: _toastError
+                                ? const Color(0xFFE57373)
+                                : const Color(0xFF66BB6A),
+                            width: 1,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.45),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              _toastError
+                                  ? Icons.error_outline_rounded
+                                  : Icons.check_circle_rounded,
+                              color: _toastError
+                                  ? const Color(0xFFEF9A9A)
+                                  : const Color(0xFF81C784),
+                              size: 18,
+                            ),
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                _toastMessage!,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

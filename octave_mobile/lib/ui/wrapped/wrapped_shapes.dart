@@ -445,9 +445,16 @@ class DotCalendarPainter extends CustomPainter {
         final dx = originX + (idx % 7) * dotStepX + dotR;
         final dy = originY + (idx ~/ 7) * dotStepY + dotR;
         final isActive = activeDays.contains(DateTime(year, m, d));
+        if (isActive) {
+          canvas.drawCircle(
+            Offset(dx, dy),
+            dotR * 1.9,
+            Paint()..color = activeColor.withValues(alpha: 0.22),
+          );
+        }
         canvas.drawCircle(
           Offset(dx, dy),
-          isActive ? dotR * 1.25 : dotR,
+          isActive ? dotR * 1.35 : dotR,
           isActive ? activePaint : inactivePaint,
         );
       }

@@ -9,6 +9,7 @@ import 'core/innertube/transport.dart';
 import 'core/library/liked_songs_controller.dart';
 import 'core/library/playlists_controller.dart';
 import 'core/player/audio_handler.dart';
+import 'core/player/equalizer_controller.dart';
 import 'core/player/player_controller.dart';
 import 'core/search/search_history_controller.dart';
 import 'core/settings/settings_controller.dart';
@@ -40,6 +41,8 @@ Future<void> main() async {
   final artworkColor = ArtworkColorController(player);
   final updater = UpdateController();
   await updater.init();
+  final equalizer = EqualizerController();
+  await equalizer.init();
 
   await AudioService.init(
     builder: () => OctaveAudioHandler(player),
@@ -65,6 +68,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: searchHistory),
         ChangeNotifierProvider.value(value: artworkColor),
         ChangeNotifierProvider.value(value: updater),
+        ChangeNotifierProvider.value(value: equalizer),
       ],
       child: const OctaveApp(),
     ),

@@ -1581,13 +1581,14 @@ class _StreakCalendarSlide extends StatelessWidget {
                     child: Center(
                       child: Container(
                         width: double.infinity,
-                        constraints: const BoxConstraints(maxHeight: 270),
+                        height: 252,
                         decoration: BoxDecoration(
                           color: p.accentSoft,
                           borderRadius: BorderRadius.circular(24),
                           border: Border.all(color: p.darkInk, width: 2.5),
                         ),
                         child: CustomPaint(
+                          size: Size.infinite,
                           painter: DotCalendarPainter(
                             year: year,
                             activeDays: activeDays,

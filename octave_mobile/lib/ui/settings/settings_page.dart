@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/download/storage_helper.dart';
+import '../../core/player/equalizer_controller.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/stats/listening_stats_controller.dart';
 import '../../core/update/update_controller.dart';
 import '../stats/stats_page.dart';
 import '../widgets/octave_logo.dart';
+import 'equalizer_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -154,6 +156,7 @@ class SettingsPage extends StatelessWidget {
     final settings = context.watch<SettingsController>();
     final stats = context.watch<ListeningStatsController>();
     final updater = context.watch<UpdateController>();
+    final eq = context.watch<EqualizerController>();
     final totalPlays = stats.totalPlays(StatsRange.allTime);
     final totalTime = ListeningStatsController.formatDuration(
       stats.totalSeconds(StatsRange.allTime),
@@ -170,9 +173,11 @@ class SettingsPage extends StatelessWidget {
             ? '$themeSummary • Material You'
             : '$themeSummary • Custom color';
 
-    final listeningSubtitle = totalPlays > 0
-        ? '$totalPlays plays • $totalTime • Background playback'
-        : 'Statistics, Wrapped, background playback';
+    final listeningSubtitle = eq.enabled
+        ? 'Equalizer (${eq.preset}) • Statistics • Background'
+        : totalPlays > 0
+            ? '$totalPlays plays • $totalTime • Equalizer'
+            : 'Equalizer, statistics, background playback';
 
     final downloadsSubtitle =
         '${settings.audioQuality == AudioQuality.high ? 'High quality' : 'Data saver'} • ${settings.downloadDir != null ? 'Custom folder' : 'Music/Octave'}';
@@ -456,6 +461,7 @@ class ListeningSettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final stats = context.watch<ListeningStatsController>();
+    final eq = context.watch<EqualizerController>();
     final totalPlays = stats.totalPlays(StatsRange.allTime);
     final totalTime = ListeningStatsController.formatDuration(
       stats.totalSeconds(StatsRange.allTime),
@@ -466,6 +472,25 @@ class ListeningSettingsPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
+          _SectionHeader(title: 'Audio', theme: theme),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.equalizer_rounded),
+              title: const Text('Equalizer'),
+              subtitle: Text(
+                eq.enabled ? 'On • ${eq.preset}' : 'Off • 5-band EQ & Bass boost',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const EqualizerPage(),
+                  ),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 20),
           _SectionHeader(title: 'Activity', theme: theme),
           Card(
             child: ListTile(

@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
+import android.media.audiofx.AudioEffect
+import android.media.audiofx.BassBoost
+import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -38,6 +41,30 @@ class MainActivity : AudioServiceActivity() {
     private val ytDlpInitialized = AtomicBoolean(false)
     private val ytDlpUpdatedOnce = AtomicBoolean(false)
     private val canceledIds = mutableSetOf<String>()
+    private var equalizer: Equalizer? = null
+    private var bassBoost: BassBoost? = null
+
+    private fun ensureAudioEffects(): Boolean {
+        if (equalizer != null) return true
+        return try {
+            val eq = Equalizer(0, 0)
+            eq.enabled = false
+            equalizer = eq
+            try {
+                val bb = BassBoost(0, 0)
+                bb.enabled = false
+                bassBoost = bb
+            } catch (_: Throwable) {
+                bassBoost = null
+            }
+            true
+        } catch (t: Throwable) {
+            Log.w(TAG, "Equalizer init unavailable: ${t.message}")
+            equalizer = null
+            bassBoost = null
+            false
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -127,6 +154,108 @@ class MainActivity : AudioServiceActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "octave/equalizer")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "init" -> {
+                        val ok = ensureAudioEffects()
+                        val eq = equalizer
+                        if (!ok || eq == null) {
+                            result.success(mapOf("supported" to false))
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val numBands = eq.numberOfBands.toInt()
+                            val range = eq.bandLevelRange
+                            val minMb = range[0].toInt()
+                            val maxMb = range[1].toInt()
+                            val bands = (0 until numBands).map { idx ->
+                                mapOf(
+                                    "index" to idx,
+                                    "centerFreqHz" to (eq.getCenterFreq(idx.toShort()) / 1000),
+                                    "minLevelMb" to minMb,
+                                    "maxLevelMb" to maxMb,
+                                    "levelMb" to eq.getBandLevel(idx.toShort()).toInt()
+                                )
+                            }
+                            result.success(
+                                mapOf(
+                                    "supported" to true,
+                                    "enabled" to eq.enabled,
+                                    "bands" to bands,
+                                    "bassBoost" to (bassBoost?.roundedStrength?.toInt() ?: 0)
+                                )
+                            )
+                        } catch (t: Throwable) {
+                            result.success(mapOf("supported" to false))
+                        }
+                    }
+
+                    "setEnabled" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: false
+                        if (ensureAudioEffects()) {
+                            try {
+                                equalizer?.enabled = enabled
+                                bassBoost?.enabled = enabled
+                                result.success(true)
+                            } catch (_: Throwable) {
+                                result.success(false)
+                            }
+                        } else {
+                            result.success(false)
+                        }
+                    }
+
+                    "setBandLevel" -> {
+                        val band = call.argument<Int>("band") ?: 0
+                        val levelMb = call.argument<Int>("levelMb") ?: 0
+                        val eq = equalizer
+                        if (eq != null) {
+                            try {
+                                val range = eq.bandLevelRange
+                                val clamped = levelMb.coerceIn(range[0].toInt(), range[1].toInt())
+                                eq.setBandLevel(band.toShort(), clamped.toShort())
+                                result.success(true)
+                            } catch (_: Throwable) {
+                                result.success(false)
+                            }
+                        } else {
+                            result.success(false)
+                        }
+                    }
+
+                    "setBassBoost" -> {
+                        val strength = (call.argument<Int>("strength") ?: 0).coerceIn(0, 1000)
+                        val bb = bassBoost
+                        if (bb != null) {
+                            try {
+                                bb.setStrength(strength.toShort())
+                                result.success(true)
+                            } catch (_: Throwable) {
+                                result.success(false)
+                            }
+                        } else {
+                            result.success(false)
+                        }
+                    }
+
+                    "openSystemEqualizer" -> {
+                        try {
+                            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+                                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Throwable) {
+                            result.success(false)
+                        }
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "octave/updater")
             .setMethodCallHandler { call, result ->
@@ -606,6 +735,13 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        try {
+            equalizer?.release()
+            bassBoost?.release()
+        } catch (_: Throwable) {
+        }
+        equalizer = null
+        bassBoost = null
         downloadExecutor.shutdownNow()
         super.onDestroy()
     }
