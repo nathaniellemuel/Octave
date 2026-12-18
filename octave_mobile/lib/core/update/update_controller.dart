@@ -36,7 +36,7 @@ class UpdateController extends ChangeNotifier {
   static const _releasesApiUrl =
       'https://api.github.com/repos/nathaniellemuel/Octave/releases/latest';
 
-  String _currentVersion = '0.2.0';
+  String _currentVersion = '0.3.0';
   List<String> _supportedAbis = const ['arm64-v8a'];
   AppReleaseInfo? _availableUpdate;
   String? _lastNotifiedVersion;
@@ -76,7 +76,7 @@ class UpdateController extends ChangeNotifier {
   }
 
   static List<int> _parseSemver(String raw) {
-    final cleaned = raw.trim().replaceFirst(RegExp(r'^[vV]'), '').split('+').first.split('-').first;
+    final cleaned = raw.trim().replaceFirst(RegExp(r'^[vV]\.?'), '').split('+').first.split('-').first;
     final parts = cleaned.split('.');
     return List<int>.generate(
       3,
@@ -137,7 +137,7 @@ class UpdateController extends ChangeNotifier {
       final decoded = jsonDecode(resp.body);
       if (decoded is! Map) return null;
       final tagName = (decoded['tag_name'] as String? ?? '').trim();
-      final version = tagName.replaceFirst(RegExp(r'^[vV]'), '');
+      final version = tagName.replaceFirst(RegExp(r'^[vV]\.?'), '');
       if (version.isEmpty || !isNewerVersion(version, _currentVersion)) {
         _availableUpdate = null;
         return null;
