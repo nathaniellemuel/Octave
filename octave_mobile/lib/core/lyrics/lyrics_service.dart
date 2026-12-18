@@ -148,7 +148,12 @@ class LyricsService {
       score += reverseTitleOverlap * 10;
       score += artistOverlap * 35;
       score += anyArtistOverlap * 15;
-      if (synced.isNotEmpty) score += 22;
+      if (synced.isNotEmpty) {
+        score += 22;
+        if (duplicateTimestampRatio(synced) >= 0.25) {
+          score -= 55;
+        }
+      }
 
       if (durationSeconds != null && durationSeconds > 0) {
         if (cDur != null && cDur > 0) {
@@ -174,8 +179,30 @@ class LyricsService {
     return best;
   }
 
+  static double duplicateTimestampRatio(String lrc) {
+    final pattern = RegExp(r'\[(\d{1,2}:\d{2}(?:\.\d{1,3})?)\]');
+    final seen = <String>{};
+    var total = 0;
+    var dups = 0;
+    for (final rawLine in lrc.split('\n')) {
+      final text = rawLine.replaceAll(pattern, '').trim();
+      if (text.isEmpty) continue;
+      final matches = pattern.allMatches(rawLine);
+      for (final m in matches) {
+        final ts = m.group(1) ?? '';
+        if (ts.isEmpty) continue;
+        total++;
+        if (!seen.add(ts)) dups++;
+      }
+    }
+    if (total == 0) return 0;
+    return dups / total;
+  }
+
   static List<LyricLine> parseLrc(String lrc) {
     final pattern = RegExp(r'\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]');
+    final stripBilingualDups = duplicateTimestampRatio(lrc) >= 0.25;
+    final seenMs = <int>{};
     final lines = <LyricLine>[];
 
     for (final rawLine in lrc.split('\n')) {
@@ -193,12 +220,11 @@ class LyricsService {
           2 => (int.tryParse(fracStr) ?? 0) * 10,
           _ => int.tryParse(fracStr.substring(0, 3)) ?? 0,
         };
-        lines.add(
-          LyricLine(
-            timestamp: Duration(minutes: mins, seconds: secs, milliseconds: ms),
-            text: text,
-          ),
-        );
+        final dur = Duration(minutes: mins, seconds: secs, milliseconds: ms);
+        if (stripBilingualDups && !seenMs.add(dur.inMilliseconds)) {
+          continue;
+        }
+        lines.add(LyricLine(timestamp: dur, text: text));
       }
     }
 
@@ -262,22 +288,41 @@ class LyricsService {
     final httpClient = client ?? http.Client();
     final ownClient = client == null;
     try {
-      LyricsResult? result = await _getExactLrcLib(
+      LyricsResult? bilingualFallback;
+      LyricsResult? result;
+
+      final exactRaw = await _getExactLrcLibMap(
         httpClient,
         title: song.title,
         artist: primaryArtist,
         durationSeconds: durationSeconds,
       );
+      if (exactRaw != null) {
+        final synced = (exactRaw['syncedLyrics'] as String? ?? '').trim();
+        if (synced.isNotEmpty && duplicateTimestampRatio(synced) >= 0.25) {
+          bilingualFallback = _resultFromCandidate(exactRaw);
+        } else {
+          result = _resultFromCandidate(exactRaw);
+        }
+      }
 
       if (result == null &&
           strippedTitle.isNotEmpty &&
           strippedTitle != song.title) {
-        result = await _getExactLrcLib(
+        final exactClean = await _getExactLrcLibMap(
           httpClient,
           title: strippedTitle,
           artist: primaryArtist,
           durationSeconds: durationSeconds,
         );
+        if (exactClean != null) {
+          final synced = (exactClean['syncedLyrics'] as String? ?? '').trim();
+          if (synced.isNotEmpty && duplicateTimestampRatio(synced) >= 0.25) {
+            bilingualFallback ??= _resultFromCandidate(exactClean);
+          } else {
+            result = _resultFromCandidate(exactClean);
+          }
+        }
       }
 
       result ??= await _searchLrcLib(
@@ -297,6 +342,8 @@ class LyricsService {
           durationSeconds: durationSeconds,
         );
       }
+
+      result ??= bilingualFallback;
 
       if (result == null) {
         try {
@@ -321,7 +368,7 @@ class LyricsService {
     }
   }
 
-  static Future<LyricsResult?> _getExactLrcLib(
+  static Future<Map<String, dynamic>?> _getExactLrcLibMap(
     http.Client client, {
     required String title,
     required String artist,
@@ -345,7 +392,7 @@ class LyricsService {
       if (decoded is! Map) return null;
       final map = Map<String, dynamic>.from(decoded);
       if (map['instrumental'] == true) return null;
-      return _resultFromCandidate(map);
+      return map;
     } catch (_) {
       return null;
     }

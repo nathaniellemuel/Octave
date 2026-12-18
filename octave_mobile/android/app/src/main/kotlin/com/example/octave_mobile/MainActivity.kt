@@ -12,6 +12,9 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
@@ -230,6 +233,30 @@ class MainActivity : AudioServiceActivity() {
                             }
                         }
                     }
+                    "vibrateTick" -> {
+                        try {
+                            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                                vm?.defaultVibrator
+                            } else {
+                                @Suppress("DEPRECATION")
+                                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                            }
+                            if (vibrator != null && vibrator.hasVibrator()) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    vibrator.vibrate(
+                                        VibrationEffect.createOneShot(18L, 90)
+                                    )
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    vibrator.vibrate(18L)
+                                }
+                            }
+                            result.success(true)
+                        } catch (_: Throwable) {
+                            result.success(false)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
@@ -241,6 +268,7 @@ class MainActivity : AudioServiceActivity() {
                         val imagePath = call.argument<String>("imagePath")
                         val topColor = call.argument<String>("topColor") ?: "#121212"
                         val bottomColor = call.argument<String>("bottomColor") ?: "#000000"
+                        val asSticker = call.argument<Boolean>("asSticker") ?: false
                         if (imagePath.isNullOrEmpty() || !File(imagePath).exists()) {
                             result.error("MISSING_FILE", "Image file not found", null)
                             return@setMethodCallHandler
@@ -253,7 +281,12 @@ class MainActivity : AudioServiceActivity() {
                                 file
                             )
                             val storyIntent = Intent("com.instagram.share.ADD_TO_STORY").apply {
-                                setDataAndType(uri, "image/png")
+                                if (asSticker) {
+                                    type = "image/png"
+                                    putExtra("interactive_asset_uri", uri)
+                                } else {
+                                    setDataAndType(uri, "image/png")
+                                }
                                 putExtra("top_background_color", topColor)
                                 putExtra("bottom_background_color", bottomColor)
                                 putExtra("source_application", applicationContext.packageName)

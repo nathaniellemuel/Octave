@@ -354,10 +354,22 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
           '${widget.song.title} — ${widget.song.artist}\nhttps://music.youtube.com/watch?v=${widget.song.videoId}';
 
       if (target == 'ig') {
+        final useSticker = _mode == ShareCardMode.lyrics
+            ? _cardStyle != _CardStyle.blurredArt
+            : !_songBlurBackdrop;
+        final topBg = Color.alphaBlend(
+          _activeColor.withValues(alpha: 0.78),
+          const Color(0xFF1A1A1E),
+        );
+        final bottomBg = Color.alphaBlend(
+          _activeColor.withValues(alpha: 0.45),
+          const Color(0xFF0A0A0C),
+        );
         await _shareChannel.invokeMethod<String>('shareToInstagramStory', {
           'imagePath': path,
-          'topColor': _toHex(_activeColor),
-          'bottomColor': _toHex(const Color(0xFF0E0E10)),
+          'topColor': _toHex(topBg),
+          'bottomColor': _toHex(bottomBg),
+          'asSticker': useSticker,
         });
       } else if (target == 'whatsapp') {
         await _shareChannel.invokeMethod<String>('shareToPackage', {
@@ -407,20 +419,25 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
             children: [
               RepaintBoundary(
                 key: _captureKey,
-                child: _mode == ShareCardMode.lyrics
-                    ? _LyricsShareCard(
-                        song: widget.song,
-                        lines: _selectedLyrics,
-                        baseColor: _activeColor,
-                        style: _cardStyle,
-                        fontStyle: _fontStyle,
-                        textAlign: _textAlign,
-                      )
-                    : _SongShareCard(
-                        song: widget.song,
-                        baseColor: _activeColor,
-                        useBlurredArtwork: _songBlurBackdrop,
-                      ),
+                child: ColoredBox(
+                  color: Colors.transparent,
+                  child: _mode == ShareCardMode.lyrics
+                      ? _LyricsShareCard(
+                          song: widget.song,
+                          lines: _selectedLyrics,
+                          baseColor: _activeColor,
+                          style: _cardStyle,
+                          fontStyle: _fontStyle,
+                          textAlign: _textAlign,
+                        )
+                      : _SongShareCard(
+                          song: widget.song,
+                          baseColor: _activeColor,
+                          useBlurredArtwork: _songBlurBackdrop,
+                          fontStyle: _fontStyle,
+                          textAlign: _textAlign,
+                        ),
+                ),
               ),
               const SizedBox(height: 18),
               if (_hasLyrics)
@@ -887,131 +904,154 @@ class _SongShareCard extends StatelessWidget {
     required this.song,
     required this.baseColor,
     required this.useBlurredArtwork,
+    this.fontStyle = _FontStyle.boldSans,
+    this.textAlign = TextAlign.left,
   });
 
   final Song song;
   final Color baseColor;
   final bool useBlurredArtwork;
+  final _FontStyle fontStyle;
+  final TextAlign textAlign;
 
   @override
   Widget build(BuildContext context) {
     final artUrl =
         song.highResThumb.isNotEmpty ? song.highResThumb : song.thumbnailUrl;
+    final alignCross = textAlign == TextAlign.center
+        ? CrossAxisAlignment.center
+        : CrossAxisAlignment.start;
+    final alignMain = textAlign == TextAlign.center
+        ? MainAxisAlignment.center
+        : MainAxisAlignment.start;
+
+    final titleStyle = switch (fontStyle) {
+      _FontStyle.boldSans => const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w800,
+          fontSize: 16,
+          letterSpacing: -0.2,
+        ),
+      _FontStyle.editorial => const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+          fontStyle: FontStyle.italic,
+          fontSize: 16,
+        ),
+      _FontStyle.compact => const TextStyle(
+          color: Colors.white,
+          fontWeight: FontWeight.w700,
+          fontSize: 14,
+          letterSpacing: 0.6,
+        ),
+    };
+
+    final innerCard = Container(
+      width: 236,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Color.alphaBlend(
+          baseColor.withValues(alpha: 0.22),
+          const Color(0xFF141418),
+        ).withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.35),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: alignCross,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: CachedNetworkImage(
+              imageUrl: artUrl,
+              width: 208,
+              height: 208,
+              fit: BoxFit.cover,
+              errorWidget: (c, u, e) => Container(
+                width: 208,
+                height: 208,
+                color: Colors.white12,
+                child: const Icon(
+                  Icons.music_note_rounded,
+                  color: Colors.white54,
+                  size: 48,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            song.title,
+            textAlign: textAlign,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: titleStyle,
+          ),
+          const SizedBox(height: 2),
+          Text(
+            song.artist,
+            textAlign: textAlign,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            mainAxisAlignment: alignMain,
+            children: const [
+              OctaveLogo(size: 16),
+              SizedBox(width: 6),
+              Text(
+                'Octave',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+
+    if (!useBlurredArtwork) {
+      return innerCard;
+    }
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(24),
       child: SizedBox(
         width: 270,
-        height: 365,
+        height: 480,
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (useBlurredArtwork && artUrl.isNotEmpty) ...[
+            if (artUrl.isNotEmpty) ...[
               CachedNetworkImage(
                 imageUrl: artUrl,
                 fit: BoxFit.cover,
                 errorWidget: (c, u, e) => Container(color: baseColor),
               ),
               BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
                 child: Container(
-                  color: Colors.black.withValues(alpha: 0.36),
+                  color: Colors.black.withValues(alpha: 0.34),
                 ),
               ),
             ] else
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      baseColor,
-                      Color.alphaBlend(
-                        Colors.black.withValues(alpha: 0.55),
-                        baseColor,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            Center(
-              child: Container(
-                width: 222,
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF141418).withValues(alpha: 0.86),
-                  borderRadius: BorderRadius.circular(18),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.35),
-                      blurRadius: 20,
-                      offset: const Offset(0, 8),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: CachedNetworkImage(
-                        imageUrl: artUrl,
-                        width: 194,
-                        height: 194,
-                        fit: BoxFit.cover,
-                        errorWidget: (c, u, e) => Container(
-                          width: 194,
-                          height: 194,
-                          color: Colors.white12,
-                          child: const Icon(
-                            Icons.music_note_rounded,
-                            color: Colors.white54,
-                            size: 48,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      song.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 15,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      song.artist,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    const Row(
-                      children: [
-                        OctaveLogo(size: 16),
-                        SizedBox(width: 6),
-                        Text(
-                          'Octave',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
+              Container(color: baseColor),
+            Center(child: innerCard),
           ],
         ),
       ),
@@ -1119,6 +1159,8 @@ class _CustomizeShareCardPageState extends State<_CustomizeShareCardPage> {
                             song: widget.song,
                             baseColor: _activeColor,
                             useBlurredArtwork: _songBlur,
+                            fontStyle: _font,
+                            textAlign: _align,
                           ),
                   ),
                 ),

@@ -76,6 +76,50 @@ void main() {
       expect(best!['duration'], 262.0);
     });
 
+    test('strips bilingual duplicate-timestamp translations and prefers clean LRC', () {
+      const bilingual = '''
+[00:07.04]I was headed for hell until He rescued me
+[00:07.04]Eu estava indo para o inferno até que Ele me resgatou
+[00:10.73]I was stuck in my shame, but now, I've been set free
+[00:10.73]Eu estava preso na minha vergonha, mas agora fui libertado
+''';
+      const clean = '''
+[00:07.04]I was headed for hell until He rescued me
+[00:10.73]I was stuck in my shame, but now, I've been set free
+''';
+
+      expect(LyricsService.duplicateTimestampRatio(bilingual), greaterThan(0.45));
+      expect(LyricsService.duplicateTimestampRatio(clean), 0.0);
+
+      final deduped = LyricsService.parseLrc(bilingual);
+      expect(deduped.length, 2);
+      expect(deduped[0].text, 'I was headed for hell until He rescued me');
+      expect(deduped[1].text, "I was stuck in my shame, but now, I've been set free");
+
+      final picked = LyricsService.pickBestLrcCandidate(
+        [
+          {
+            'id': 1,
+            'trackName': 'AMAZING!',
+            'artistName': 'ELEVATION RHYTHM',
+            'duration': 263.0,
+            'syncedLyrics': bilingual,
+          },
+          {
+            'id': 2,
+            'trackName': 'AMAZING!',
+            'artistName': 'ELEVATION RHYTHM',
+            'duration': 263.0,
+            'syncedLyrics': clean,
+          },
+        ],
+        targetTitle: 'AMAZING!',
+        targetArtist: 'ELEVATION RHYTHM',
+        durationSeconds: 263,
+      );
+      expect(picked?['id'], 2);
+    });
+
     test('parseLrc parses timestamps, sorts lines, and resolves active index', () {
       const sample = '''
 [00:12.50]First line

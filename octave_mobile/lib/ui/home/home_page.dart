@@ -786,6 +786,7 @@ class _DiceShuffleTile extends StatefulWidget {
 
 class _DiceShuffleTileState extends State<_DiceShuffleTile>
     with SingleTickerProviderStateMixin {
+  static const _powerChannel = MethodChannel('octave/power');
   late final AnimationController _controller;
   List<int> _rollSequence = const [5];
   int _currentFace = 5;
@@ -806,7 +807,12 @@ class _DiceShuffleTileState extends State<_DiceShuffleTile>
   }
 
   void _handleTap() {
-    HapticFeedback.lightImpact();
+    HapticFeedback.selectionClick();
+    unawaited(
+      _powerChannel
+          .invokeMethod<bool>('vibrateTick')
+          .catchError((_) => false),
+    );
     final rng = Random();
     int target = rng.nextInt(6) + 1;
     if (target == _currentFace) {

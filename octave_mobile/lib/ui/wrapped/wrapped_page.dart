@@ -251,6 +251,7 @@ class _WrappedPageState extends State<WrappedPage>
           'imagePath': path,
           'topColor': _toHex(palette.darkBg),
           'bottomColor': _toHex(palette.darkCard),
+          'asSticker': false,
         });
       } else {
         await _shareChannel.invokeMethod<bool>('shareImage', {
@@ -2401,45 +2402,52 @@ class _SummaryStorySlide extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 18),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          style: FilledButton.styleFrom(
+                  Visibility(
+                    visible: !isSharing,
+                    maintainSize: true,
+                    maintainAnimation: true,
+                    maintainState: true,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: p.darkInk,
+                              foregroundColor: p.lightBg,
+                              padding: const EdgeInsets.symmetric(vertical: 15),
+                              shape: const StadiumBorder(),
+                            ),
+                            onPressed: isSharing ? null : onShareIg,
+                            icon: isSharing
+                                ? SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: p.lightBg,
+                                    ),
+                                  )
+                                : const Icon(Icons.auto_awesome_rounded,
+                                    size: 18),
+                            label: const Text(
+                              'Share to IG Story',
+                              style: TextStyle(fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        IconButton.filled(
+                          style: IconButton.styleFrom(
                             backgroundColor: p.darkInk,
                             foregroundColor: p.lightBg,
-                            padding: const EdgeInsets.symmetric(vertical: 15),
-                            shape: const StadiumBorder(),
+                            fixedSize: const Size(52, 52),
                           ),
-                          onPressed: isSharing ? null : onShareIg,
-                          icon: isSharing
-                              ? SizedBox(
-                                  width: 18,
-                                  height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: p.lightBg,
-                                  ),
-                                )
-                              : const Icon(Icons.auto_awesome_rounded, size: 18),
-                          label: const Text(
-                            'Share to IG Story',
-                            style: TextStyle(fontWeight: FontWeight.w700),
-                          ),
+                          tooltip: 'Share summary',
+                          onPressed: isSharing ? null : onShareMore,
+                          icon: const Icon(Icons.share_rounded),
                         ),
-                      ),
-                      const SizedBox(width: 10),
-                      IconButton.filled(
-                        style: IconButton.styleFrom(
-                          backgroundColor: p.darkInk,
-                          foregroundColor: p.lightBg,
-                          fixedSize: const Size(52, 52),
-                        ),
-                        tooltip: 'Share summary',
-                        onPressed: isSharing ? null : onShareMore,
-                        icon: const Icon(Icons.share_rounded),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),

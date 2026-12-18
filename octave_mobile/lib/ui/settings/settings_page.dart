@@ -11,19 +11,6 @@ import '../widgets/octave_logo.dart';
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
-  static const _powerChannel = MethodChannel('octave/power');
-
-  Future<void> _openBatterySettings(BuildContext context) async {
-    try {
-      await _powerChannel.invokeMethod<bool>('requestIgnoreBatteryOptimizations');
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not open battery settings: $e')),
-      );
-    }
-  }
-
   Future<void> _handleUpdateTap(
     BuildContext context,
     UpdateController updater,
@@ -161,26 +148,6 @@ class SettingsPage extends StatelessWidget {
     );
   }
 
-  Future<void> _pickDownloadFolder(BuildContext context) async {
-    final settings = context.read<SettingsController>();
-    final picked = await StorageHelper.pickDir();
-    if (picked == null || picked.isEmpty) return;
-    if (!context.mounted) return;
-    try {
-      await StorageHelper.ensureWritable(picked, context: context);
-      await settings.setDownloadDir(picked);
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Download folder set to $picked')),
-      );
-    } catch (e) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString())),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -192,6 +159,24 @@ class SettingsPage extends StatelessWidget {
       stats.totalSeconds(StatsRange.allTime),
     );
 
+    final themeSummary = switch (settings.themeMode) {
+      ThemeMode.light => 'Light',
+      ThemeMode.dark => settings.pureBlack ? 'Pure black' : 'Dark',
+      ThemeMode.system => 'System',
+    };
+    final appearanceSubtitle = settings.artworkDynamicColor
+        ? '$themeSummary • Match song artwork'
+        : settings.dynamicColor
+            ? '$themeSummary • Material You'
+            : '$themeSummary • Custom color';
+
+    final listeningSubtitle = totalPlays > 0
+        ? '$totalPlays plays • $totalTime • Background playback'
+        : 'Statistics, Wrapped, background playback';
+
+    final downloadsSubtitle =
+        '${settings.audioQuality == AudioQuality.high ? 'High quality' : 'Data saver'} • ${settings.downloadDir != null ? 'Custom folder' : 'Music/Octave'}';
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Settings'),
@@ -199,15 +184,142 @@ class SettingsPage extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          _SectionHeader(title: 'Appearance', theme: theme),
+          _SectionHeader(title: 'Preferences', theme: theme),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  leading: const Icon(Icons.palette_outlined),
+                  title: const Text('Appearance'),
+                  subtitle: Text(
+                    appearanceSubtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AppearanceSettingsPage(),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  leading: const Icon(Icons.headphones_rounded),
+                  title: const Text('Listening'),
+                  subtitle: Text(
+                    listeningSubtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ListeningSettingsPage(),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  leading: const Icon(Icons.download_outlined),
+                  title: const Text('Downloads'),
+                  subtitle: Text(
+                    downloadsSubtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const DownloadsSettingsPage(),
+                      ),
+                    );
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+          _SectionHeader(title: 'About', theme: theme),
+          Card(
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const OctaveLogo(size: 36),
+                  title: const Text('Octave'),
+                  subtitle: Text(
+                    'Version ${updater.currentVersion} • Powered by YouTube Music',
+                  ),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  leading: Badge(
+                    isLabelVisible: updater.hasUpdate,
+                    child: const Icon(Icons.system_update_rounded),
+                  ),
+                  title: const Text('App update'),
+                  subtitle: Text(
+                    updater.checking
+                        ? 'Checking for updates…'
+                        : updater.hasUpdate
+                            ? 'Update available: v${updater.availableUpdate!.version}'
+                            : 'Up to date • Tap to check',
+                  ),
+                  trailing: updater.checking
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.chevron_right_rounded),
+                  onTap: () => _handleUpdateTap(context, updater),
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                const ListTile(
+                  leading: Icon(Icons.code_rounded),
+                  title: Text('Developed by Nathaniel Lemuel Chandra'),
+                  subtitle: Text('© 2026'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class AppearanceSettingsPage extends StatelessWidget {
+  const AppearanceSettingsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final settings = context.watch<SettingsController>();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Appearance')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          _SectionHeader(title: 'Theme mode', theme: theme),
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Theme', style: theme.textTheme.titleSmall),
-                  const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
                     child: SegmentedButton<ThemeMode>(
@@ -241,13 +353,18 @@ class SettingsPage extends StatelessWidget {
                     value: settings.pureBlack,
                     onChanged: settings.setPureBlack,
                   ),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text('Dynamic color (Material You)'),
-                    subtitle: const Text('Match wallpaper palette when supported'),
-                    value: settings.dynamicColor,
-                    onChanged: settings.setDynamicColor,
-                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+          _SectionHeader(title: 'Colors', theme: theme),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: const Text('Match song artwork color'),
@@ -257,8 +374,15 @@ class SettingsPage extends StatelessWidget {
                     value: settings.artworkDynamicColor,
                     onChanged: settings.setArtworkDynamicColor,
                   ),
-                  const SizedBox(height: 6),
-                  Text('Theme color', style: theme.textTheme.titleSmall),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Dynamic color (Material You)'),
+                    subtitle: const Text('Match wallpaper palette when supported'),
+                    value: settings.dynamicColor,
+                    onChanged: settings.setDynamicColor,
+                  ),
+                  const SizedBox(height: 8),
+                  Text('Accent palette', style: theme.textTheme.titleSmall),
                   const SizedBox(height: 10),
                   SizedBox(
                     height: 44,
@@ -306,43 +430,115 @@ class SettingsPage extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 20),
-          _SectionHeader(title: 'Listening', theme: theme),
+        ],
+      ),
+    );
+  }
+}
+
+class ListeningSettingsPage extends StatelessWidget {
+  const ListeningSettingsPage({super.key});
+
+  static const _powerChannel = MethodChannel('octave/power');
+
+  Future<void> _openBatterySettings(BuildContext context) async {
+    try {
+      await _powerChannel.invokeMethod<bool>('requestIgnoreBatteryOptimizations');
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not open battery settings: $e')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final stats = context.watch<ListeningStatsController>();
+    final totalPlays = stats.totalPlays(StatsRange.allTime);
+    final totalTime = ListeningStatsController.formatDuration(
+      stats.totalSeconds(StatsRange.allTime),
+    );
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Listening')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          _SectionHeader(title: 'Activity', theme: theme),
           Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.bar_chart_rounded),
-                  title: const Text('Statistics'),
-                  subtitle: Text(
-                    totalPlays > 0
-                        ? '$totalPlays plays • $totalTime listened'
-                        : 'View top songs, artists, and Wrapped',
+            child: ListTile(
+              leading: const Icon(Icons.bar_chart_rounded),
+              title: const Text('Statistics'),
+              subtitle: Text(
+                totalPlays > 0
+                    ? '$totalPlays plays • $totalTime listened'
+                    : 'View top songs, artists, and Wrapped',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () {
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const StatsPage(),
                   ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const StatsPage(),
-                      ),
-                    );
-                  },
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                ListTile(
-                  leading: const Icon(Icons.battery_saver_rounded),
-                  title: const Text('Background playback'),
-                  subtitle: const Text(
-                    'Allow unrestricted battery use so music keeps playing',
-                  ),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _openBatterySettings(context),
-                ),
-              ],
+                );
+              },
             ),
           ),
           const SizedBox(height: 20),
-          _SectionHeader(title: 'Downloads', theme: theme),
+          _SectionHeader(title: 'Playback reliability', theme: theme),
+          Card(
+            child: ListTile(
+              leading: const Icon(Icons.battery_saver_rounded),
+              title: const Text('Background playback'),
+              subtitle: const Text(
+                'Allow unrestricted battery use so music keeps playing',
+              ),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: () => _openBatterySettings(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class DownloadsSettingsPage extends StatelessWidget {
+  const DownloadsSettingsPage({super.key});
+
+  Future<void> _pickDownloadFolder(BuildContext context) async {
+    final settings = context.read<SettingsController>();
+    final picked = await StorageHelper.pickDir();
+    if (picked == null || picked.isEmpty) return;
+    if (!context.mounted) return;
+    try {
+      await StorageHelper.ensureWritable(picked, context: context);
+      await settings.setDownloadDir(picked);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Download folder set to $picked')),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.toString())),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final settings = context.watch<SettingsController>();
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('Downloads')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+        children: [
+          _SectionHeader(title: 'Storage', theme: theme),
           Card(
             child: Column(
               children: [
@@ -365,82 +561,41 @@ class SettingsPage extends StatelessWidget {
                   value: settings.askEveryTime,
                   onChanged: settings.setAskEveryTime,
                 ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Audio quality', style: theme.textTheme.titleSmall),
-                      const SizedBox(height: 10),
-                      SizedBox(
-                        width: double.infinity,
-                        child: SegmentedButton<AudioQuality>(
-                          segments: const [
-                            ButtonSegment(
-                              value: AudioQuality.high,
-                              label: Text('High'),
-                              icon: Icon(Icons.high_quality_rounded),
-                            ),
-                            ButtonSegment(
-                              value: AudioQuality.saver,
-                              label: Text('Data saver'),
-                              icon: Icon(Icons.data_saver_on_rounded),
-                            ),
-                          ],
-                          selected: {settings.audioQuality},
-                          onSelectionChanged: (set) =>
-                              settings.setAudioQuality(set.first),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
               ],
             ),
           ),
           const SizedBox(height: 20),
-          _SectionHeader(title: 'About', theme: theme),
+          _SectionHeader(title: 'Quality', theme: theme),
           Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const OctaveLogo(size: 36),
-                  title: const Text('Octave'),
-                  subtitle: Text(
-                    'Version ${updater.currentVersion} • Powered by YouTube Music',
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Audio quality', style: theme.textTheme.titleSmall),
+                  const SizedBox(height: 10),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<AudioQuality>(
+                      segments: const [
+                        ButtonSegment(
+                          value: AudioQuality.high,
+                          label: Text('High'),
+                          icon: Icon(Icons.high_quality_rounded),
+                        ),
+                        ButtonSegment(
+                          value: AudioQuality.saver,
+                          label: Text('Data saver'),
+                          icon: Icon(Icons.data_saver_on_rounded),
+                        ),
+                      ],
+                      selected: {settings.audioQuality},
+                      onSelectionChanged: (set) =>
+                          settings.setAudioQuality(set.first),
+                    ),
                   ),
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                ListTile(
-                  leading: Badge(
-                    isLabelVisible: updater.hasUpdate,
-                    child: const Icon(Icons.system_update_rounded),
-                  ),
-                  title: const Text('App update'),
-                  subtitle: Text(
-                    updater.checking
-                        ? 'Checking for updates…'
-                        : updater.hasUpdate
-                            ? 'Update available: v${updater.availableUpdate!.version}'
-                            : 'Up to date • Tap to check',
-                  ),
-                  trailing: updater.checking
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.chevron_right_rounded),
-                  onTap: () => _handleUpdateTap(context, updater),
-                ),
-                const Divider(height: 1, indent: 16, endIndent: 16),
-                const ListTile(
-                  leading: Icon(Icons.code_rounded),
-                  title: Text('Developed by Nathaniel Lemuel Chandra'),
-                  subtitle: Text('© 2026'),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
