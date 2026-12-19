@@ -24,6 +24,7 @@ class OctaveApp extends StatelessWidget {
         return MaterialApp(
           title: 'Octave',
           debugShowCheckedModeBanner: false,
+          scrollBehavior: const _SmoothScrollBehavior(),
           themeMode: settings.themeMode,
           themeAnimationDuration: const Duration(milliseconds: 450),
           themeAnimationCurve: Curves.easeOutCubic,
@@ -47,9 +48,12 @@ class OctaveApp extends StatelessWidget {
                 const Positioned(
                   left: 0,
                   top: 0,
-                  width: 160,
-                  height: 90,
-                  child: IgnorePointer(child: EngineView()),
+                  width: 1,
+                  height: 1,
+                  child: Opacity(
+                    opacity: 0.01,
+                    child: IgnorePointer(child: EngineView()),
+                  ),
                 ),
                 if (child != null) Positioned.fill(child: child),
               ],
@@ -60,4 +64,22 @@ class OctaveApp extends StatelessWidget {
       },
     );
   }
+}
+
+class _SmoothScrollBehavior extends MaterialScrollBehavior {
+  const _SmoothScrollBehavior();
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) =>
+      const BouncingScrollPhysics(
+        decelerationRate: ScrollDecelerationRate.normal,
+      );
+
+  @override
+  Widget buildOverscrollIndicator(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) =>
+      child;
 }

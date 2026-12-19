@@ -356,7 +356,7 @@
     if (!video || video === attachedVideo) return;
     attachedVideo = video;
 
-    var events = ['play', 'pause', 'ended', 'waiting', 'playing', 'loadedmetadata'];
+    var events = ['play', 'pause', 'ended', 'waiting', 'stalled', 'playing', 'loadedmetadata'];
     events.forEach(function(ev) {
       video.addEventListener(ev, function() {
         if (ev === 'play' || ev === 'playing') {
@@ -403,7 +403,13 @@
     if (video) {
       handleAds(video);
     }
-  }, 100);
+  }, 350);
+
+  var lastWatchId = '';
+  var lastWatchPos = -1;
+  var stallStartMs = 0;
+  var stallNudged = false;
+  var stallReloads = 0;
 
   setInterval(function() {
     var video = getVideo();
@@ -412,6 +418,14 @@
 
       var want = window.__octaveWant;
       var curId = getCurrentVideoId();
+      if (curId !== lastWatchId) {
+        lastWatchId = curId;
+        lastWatchPos = -1;
+        stallStartMs = 0;
+        stallNudged = false;
+        stallReloads = 0;
+      }
+
       if (want && !video.paused && !video.ended && video.currentTime > 0.25) {
         if (!want.id || curId === want.id) {
           want.hasStarted = true;
@@ -424,6 +438,43 @@
             if (p && typeof p.catch === 'function') p.catch(function() {});
           } catch (e) {}
         }
+      }
+
+      if (want && want.wantPlay && !video.paused && !video.ended && !isAdShowing()) {
+        if (isFinite(video.currentTime) && Math.abs(video.currentTime - lastWatchPos) > 0.15) {
+          lastWatchPos = video.currentTime;
+          stallStartMs = 0;
+          stallNudged = false;
+        } else if (isFinite(video.currentTime) && video.currentTime > 0.5) {
+          if (stallStartMs === 0) {
+            stallStartMs = Date.now();
+          }
+          var elapsed = Date.now() - stallStartMs;
+          if (elapsed >= 5000 && !stallNudged) {
+            stallNudged = true;
+            try {
+              video.currentTime = Math.max(0, video.currentTime - 0.15);
+              var np = video.play();
+              if (np && typeof np.catch === 'function') np.catch(function() {});
+            } catch (e) {}
+          } else if (elapsed >= 10000 && stallReloads < 2 && curId) {
+            stallReloads++;
+            stallStartMs = 0;
+            stallNudged = false;
+            var mp = getMoviePlayer();
+            if (mp && typeof mp.loadVideoById === 'function') {
+              try {
+                mp.loadVideoById({
+                  videoId: curId,
+                  startSeconds: Math.floor(video.currentTime)
+                });
+              } catch (e) {}
+            }
+          }
+        }
+      } else {
+        stallStartMs = 0;
+        stallNudged = false;
       }
 
       if (!video.paused || isAdShowing()) {

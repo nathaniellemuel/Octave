@@ -22,7 +22,8 @@ class NowPlayingPage extends StatefulWidget {
   State<NowPlayingPage> createState() => _NowPlayingPageState();
 }
 
-class _NowPlayingPageState extends State<NowPlayingPage> {
+class _NowPlayingPageState extends State<NowPlayingPage>
+    with SingleTickerProviderStateMixin {
   double? _dragValue;
   bool _showLyrics = false;
   String? _lyricsVideoId;
@@ -33,10 +34,53 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
   int _lastScrolledLine = -1;
   final ScrollController _lyricsScrollController = ScrollController();
 
+  double _dragOffsetY = 0;
+  late final AnimationController _dismissResetCtrl;
+  Animation<double>? _dismissResetAnim;
+
+  @override
+  void initState() {
+    super.initState();
+    _dismissResetCtrl = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    )..addListener(() {
+        final anim = _dismissResetAnim;
+        if (anim != null && mounted) {
+          setState(() => _dragOffsetY = anim.value);
+        }
+      });
+  }
+
   @override
   void dispose() {
+    _dismissResetCtrl.dispose();
     _lyricsScrollController.dispose();
     super.dispose();
+  }
+
+  void _onDismissDragUpdate(DragUpdateDetails details) {
+    if (_showLyrics) return;
+    _dismissResetCtrl.stop();
+    final next = (_dragOffsetY + details.delta.dy).clamp(0.0, 500.0);
+    if (next != _dragOffsetY) {
+      setState(() => _dragOffsetY = next);
+    }
+  }
+
+  void _onDismissDragEnd(DragEndDetails details) {
+    if (_showLyrics) return;
+    final velocity = details.primaryVelocity ?? 0;
+    if (_dragOffsetY > 120 || velocity > 450) {
+      Navigator.of(context).pop();
+      return;
+    }
+    _dismissResetAnim = Tween<double>(begin: _dragOffsetY, end: 0).animate(
+      CurvedAnimation(parent: _dismissResetCtrl, curve: Curves.easeOutCubic),
+    );
+    _dismissResetCtrl
+      ..reset()
+      ..forward();
   }
 
   Future<void> _ensureLyrics(Song song) async {
@@ -128,17 +172,29 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
     );
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 450),
-      curve: Curves.easeOutCubic,
-      color: Color.alphaBlend(
-        theme.colorScheme.primaryContainer.withValues(alpha: 0.28),
-        theme.colorScheme.surface,
-      ),
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
+    final dragFraction = (_dragOffsetY / 360.0).clamp(0.0, 1.0);
+    return Transform.translate(
+      offset: Offset(0, _dragOffsetY),
+      child: ClipRRect(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(dragFraction * 24),
+        ),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 450),
+          curve: Curves.easeOutCubic,
+          color: Color.alphaBlend(
+            theme.colorScheme.primaryContainer.withValues(alpha: 0.28),
+            theme.colorScheme.surface,
+          ),
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              backgroundColor: Colors.transparent,
+              flexibleSpace: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onVerticalDragUpdate: _onDismissDragUpdate,
+                onVerticalDragEnd: _onDismissDragEnd,
+              ),
         leading: IconButton(
           icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
           onPressed: () => Navigator.of(context).pop(),
@@ -201,11 +257,9 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
                       ? _buildLyricsPanel(theme, player)
                       : GestureDetector(
                           key: ValueKey('art-${song.videoId}'),
-                          onVerticalDragEnd: (details) {
-                            if ((details.primaryVelocity ?? 0) > 350) {
-                              Navigator.of(context).pop();
-                            }
-                          },
+                          behavior: HitTestBehavior.opaque,
+                          onVerticalDragUpdate: _onDismissDragUpdate,
+                          onVerticalDragEnd: _onDismissDragEnd,
                           child: Center(
                             child: AspectRatio(
                               aspectRatio: 1,
@@ -503,6 +557,8 @@ class _NowPlayingPageState extends State<NowPlayingPage> {
         ),
       ),
       ),
+    ),
+    ),
     );
   }
 

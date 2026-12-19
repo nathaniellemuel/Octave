@@ -85,14 +85,15 @@ class _WrappedHomeCardState extends State<WrappedHomeCard>
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
               child: Row(
                 children: [
-                  SizedBox(
-                    width: 60,
-                    height: 60,
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        AnimatedBuilder(
-                          animation: _spinController,
+                  RepaintBoundary(
+                    child: SizedBox(
+                      width: 60,
+                      height: 60,
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          AnimatedBuilder(
+                            animation: _spinController,
                           builder: (ctx, child) {
                             return Transform.rotate(
                               angle: _spinController.value * 2 * math.pi,
@@ -119,6 +120,7 @@ class _WrappedHomeCardState extends State<WrappedHomeCard>
                       ],
                     ),
                   ),
+                ),
                   const SizedBox(width: 16),
                   Expanded(
                     child: Column(

@@ -203,6 +203,17 @@ class UpdateController extends ChangeNotifier {
     final update = _availableUpdate;
     if (update == null || _downloading) return 'none';
 
+    if (Platform.isAndroid) {
+      try {
+        final canInstall =
+            await _channel.invokeMethod<bool>('canInstallPackages') ?? true;
+        if (!canInstall) {
+          await _channel.invokeMethod('requestInstallPermission');
+          return 'permission_required';
+        }
+      } catch (_) {}
+    }
+
     _downloading = true;
     _downloadProgress = 0;
     _error = null;

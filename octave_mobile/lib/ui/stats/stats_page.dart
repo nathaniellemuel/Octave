@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/player/player_controller.dart';
+import '../../core/settings/settings_controller.dart';
 import '../../core/stats/listening_stats_controller.dart';
 import '../wrapped/wrapped_page.dart';
 
@@ -27,6 +28,7 @@ class _StatsPageState extends State<StatsPage> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final stats = context.watch<ListeningStatsController>();
+    final settings = context.watch<SettingsController>();
     final player = context.read<PlayerController>();
 
     final totalSec = stats.totalSeconds(_range);
@@ -121,6 +123,54 @@ class _StatsPageState extends State<StatsPage> {
               ),
             ),
           ),
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: Icon(
+                settings.wrappedDismissedYear == year
+                    ? Icons.visibility_off_outlined
+                    : Icons.home_outlined,
+                color: settings.wrappedDismissedYear == year
+                    ? cs.onSurfaceVariant
+                    : cs.primary,
+              ),
+              title: Text(
+                settings.wrappedDismissedYear == year
+                    ? 'Wrapped card hidden on Home'
+                    : 'Wrapped card on Home',
+              ),
+              subtitle: Text(
+                settings.wrappedDismissedYear == year
+                    ? 'Bring your $year Wrapped card back to Home'
+                    : 'Shown on Home during December',
+              ),
+              trailing: settings.wrappedDismissedYear == year
+                  ? FilledButton.tonal(
+                      onPressed: () async {
+                        await settings.restoreWrappedOnHome();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Your $year Wrapped card is back on Home',
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text('Show on Home'),
+                    )
+                  : Switch(
+                      value: true,
+                      onChanged: (show) async {
+                        if (show) {
+                          await settings.restoreWrappedOnHome();
+                        } else {
+                          await settings.dismissWrappedForYear(year);
+                        }
+                      },
+                    ),
+            ),
+          ),
           const SizedBox(height: 16),
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
@@ -136,6 +186,54 @@ class _StatsPageState extends State<StatsPage> {
                     ),
                   ),
               ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Card(
+            child: ListTile(
+              leading: Icon(
+                settings.wrappedDismissedYear == year
+                    ? Icons.visibility_off_outlined
+                    : Icons.home_outlined,
+                color: settings.wrappedDismissedYear == year
+                    ? cs.onSurfaceVariant
+                    : cs.primary,
+              ),
+              title: Text(
+                settings.wrappedDismissedYear == year
+                    ? 'Wrapped card hidden on Home'
+                    : 'Wrapped card on Home',
+              ),
+              subtitle: Text(
+                settings.wrappedDismissedYear == year
+                    ? 'Bring your $year Wrapped card back to Home'
+                    : 'Shown on Home during December',
+              ),
+              trailing: settings.wrappedDismissedYear == year
+                  ? FilledButton.tonal(
+                      onPressed: () async {
+                        await settings.restoreWrappedOnHome();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              'Your $year Wrapped card is back on Home',
+                            ),
+                          ),
+                        );
+                      },
+                      child: const Text('Show on Home'),
+                    )
+                  : Switch(
+                      value: true,
+                      onChanged: (show) async {
+                        if (show) {
+                          await settings.restoreWrappedOnHome();
+                        } else {
+                          await settings.dismissWrappedForYear(year);
+                        }
+                      },
+                    ),
             ),
           ),
           const SizedBox(height: 16),

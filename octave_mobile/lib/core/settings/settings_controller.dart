@@ -138,4 +138,10 @@ class SettingsController extends ChangeNotifier {
     notifyListeners();
     await _prefs?.setInt(_kWrappedDismissedYear, year);
   }
+
+  Future<void> restoreWrappedOnHome() async {
+    _wrappedDismissedYear = null;
+    notifyListeners();
+    await _prefs?.remove(_kWrappedDismissedYear);
+  }
 }

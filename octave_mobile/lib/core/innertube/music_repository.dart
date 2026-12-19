@@ -2,7 +2,7 @@ import '../models/music_models.dart';
 import 'transport.dart';
 import 'ytm_parser.dart';
 
-enum SearchFilter { songs, albums, playlists }
+enum SearchFilter { songs, albums, playlists, podcasts }
 
 class SearchResults {
   const SearchResults({
@@ -26,6 +26,7 @@ class MusicRepository {
   static const _songsParams = 'EgWKAQIIAWoMEA4QChADEAQQCRAF';
   static const _albumsParams = 'EgWKAQIYAWoMEA4QChADEAQQCRAF';
   static const _playlistsParams = 'EgeKAQQoADgBagwQDhAKEAMQBBAJEAU=';
+  static const _podcastsParams = 'EgWKAQJYAWoMEA4QChADEAQQCRAF';
 
   Future<List<HomeSection>> home({bool forceRefresh = false}) async {
     final feed = await homeFeed(forceRefresh: forceRefresh);
@@ -162,10 +163,27 @@ class MusicRepository {
   Future<SearchResults> search(String query, SearchFilter filter) async {
     final trimmed = query.trim();
     if (trimmed.isEmpty) return const SearchResults();
+    if (filter == SearchFilter.podcasts) {
+      final json = await _transport.post('search', {
+        'query': trimmed,
+        'params': _podcastsParams,
+      });
+      var songs = YtmParser.parseSearchSongs(json);
+      var cols = YtmParser.parseSearchCollections(json);
+      if (songs.isEmpty && cols.isEmpty) {
+        final fallback = await _transport.post('search', {
+          'query': '$trimmed podcast',
+        });
+        songs = YtmParser.parseSearchSongs(fallback);
+        cols = YtmParser.parseSearchCollections(fallback);
+      }
+      return SearchResults(songs: songs, collections: cols);
+    }
     final params = switch (filter) {
       SearchFilter.songs => _songsParams,
       SearchFilter.albums => _albumsParams,
       SearchFilter.playlists => _playlistsParams,
+      SearchFilter.podcasts => _podcastsParams,
     };
     final json = await _transport.post('search', {
       'query': trimmed,

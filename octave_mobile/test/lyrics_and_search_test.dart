@@ -5,12 +5,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:octave_mobile/core/engine/youtube_engine.dart';
 import 'package:octave_mobile/core/innertube/music_repository.dart';
 import 'package:octave_mobile/core/innertube/transport.dart';
+import 'package:octave_mobile/core/library/playlist_importer.dart';
 import 'package:octave_mobile/core/lyrics/lyrics_service.dart';
 import 'package:octave_mobile/core/models/music_models.dart';
 import 'package:octave_mobile/core/player/equalizer_controller.dart';
 import 'package:octave_mobile/core/player/player_controller.dart';
 import 'package:octave_mobile/core/search/search_history_controller.dart';
 import 'package:octave_mobile/core/settings/settings_controller.dart';
+import 'package:octave_mobile/core/settings/storage_manager.dart';
 import 'package:octave_mobile/core/stats/listening_stats_controller.dart';
 import 'package:octave_mobile/core/update/update_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -358,6 +360,76 @@ void main() {
       await settings.setPureBlack(true);
       expect(settings.pureBlack, isTrue);
       expect(settings.themeMode, ThemeMode.dark);
+    });
+
+    test('restoreWrappedOnHome clears dismissed year', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsController();
+      await settings.load();
+      await settings.dismissWrappedForYear(2026);
+      expect(settings.wrappedDismissedYear, 2026);
+
+      await settings.restoreWrappedOnHome();
+      expect(settings.wrappedDismissedYear, isNull);
+    });
+  });
+
+  group('Equalizer headroom, Storage & PlaylistImporter', () {
+    test('effectiveBandLevels cuts 230Hz mud and normalizes peak at 100% bass boost', () async {
+      SharedPreferences.setMockInitialValues({});
+      final eq = EqualizerController();
+      await eq.init();
+      await eq.applyPreset('Bass Boost');
+      await eq.setBassBoost(1000);
+
+      final eff = eq.effectiveBandLevels();
+      final peak = eff.reduce((a, b) => a > b ? a : b);
+      expect(peak, lessThanOrEqualTo(500));
+      expect(eff[1], lessThan(eff[0]));
+      expect(eff[1], lessThan(eff[4]));
+    });
+
+    test('StorageManager.formatBytes formats sizes cleanly', () {
+      expect(StorageManager.formatBytes(0), '0 B');
+      expect(StorageManager.formatBytes(512), '512 B');
+      expect(StorageManager.formatBytes(1536), '1.5 KB');
+      expect(StorageManager.formatBytes(135 * 1024 * 1024), '135 MB');
+    });
+
+    test('PlaylistImporter extracts IDs and parses Spotify & Apple Music HTML', () {
+      expect(
+        PlaylistImporter.extractYoutubePlaylistId(
+          'https://music.youtube.com/playlist?list=PL1234567890abcd',
+        ),
+        'PL1234567890abcd',
+      );
+      expect(
+        PlaylistImporter.extractSpotifyPlaylistId(
+          'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M?si=abc',
+        ),
+        '37i9dQZF1DXcBWIGoYBM5M',
+      );
+
+      const spotifyHtml =
+          '<script id="__NEXT_DATA__" type="application/json">'
+          '{"props":{"pageProps":{"state":{"data":{"entity":{"name":"Road Trip",'
+          '"trackList":[{"title":"505","subtitle":"Arctic Monkeys"},'
+          '{"title":"Earrings","subtitle":"Malcolm Todd"}]}}}}}}</script>';
+      final sp = PlaylistImporter.parseSpotifyEmbedHtml(spotifyHtml);
+      expect(sp.name, 'Road Trip');
+      expect(sp.tracks.length, 2);
+      expect(sp.tracks.first.title, '505');
+      expect(sp.tracks.first.artist, 'Arctic Monkeys');
+
+      const appleHtml =
+          '<script type="application/ld+json">'
+          '{"name":"Late Night","track":[{"name":"Midnight City","byArtist":{"name":"M83"}}]}'
+          '</script>';
+      final ap = PlaylistImporter.parseAppleMusicHtml(appleHtml);
+      expect(ap.name, 'Late Night');
+      expect(ap.tracks.length, 1);
+      expect(ap.tracks.first.title, 'Midnight City');
+      expect(ap.tracks.first.artist, 'M83');
     });
   });
 }

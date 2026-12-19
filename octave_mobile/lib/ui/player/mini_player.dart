@@ -13,29 +13,38 @@ class MiniPlayer extends StatelessWidget {
   void _openNowPlaying(BuildContext context) {
     Navigator.of(context, rootNavigator: true).push(
       PageRouteBuilder<void>(
-        transitionDuration: const Duration(milliseconds: 380),
-        reverseTransitionDuration: const Duration(milliseconds: 320),
+        opaque: false,
+        barrierColor: Colors.black54,
+        transitionDuration: const Duration(milliseconds: 360),
+        reverseTransitionDuration: const Duration(milliseconds: 300),
         pageBuilder: (ctx, anim, secAnim) =>
             NowPlayingPage(onViewDownloads: onViewDownloads),
         transitionsBuilder: (ctx, anim, secAnim, child) {
+          final curved = CurvedAnimation(
+            parent: anim,
+            curve: Curves.easeOutExpo,
+            reverseCurve: Curves.easeInCubic,
+          );
           final slide = Tween<Offset>(
             begin: const Offset(0, 1),
             end: Offset.zero,
-          ).animate(
-            CurvedAnimation(
-              parent: anim,
-              curve: Curves.easeOutQuart,
-              reverseCurve: Curves.easeInCubic,
-            ),
-          );
-          final fade = Tween<double>(begin: 0.88, end: 1.0).animate(
-            CurvedAnimation(parent: anim, curve: Curves.easeOut),
-          );
+          ).animate(curved);
+          final fade = Tween<double>(begin: 0.9, end: 1.0).animate(curved);
+          final radius = Tween<double>(begin: 24, end: 0).animate(curved);
           return FadeTransition(
             opacity: fade,
             child: SlideTransition(
               position: slide,
-              child: child,
+              child: AnimatedBuilder(
+                animation: radius,
+                builder: (c, ch) => ClipRRect(
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(radius.value),
+                  ),
+                  child: ch,
+                ),
+                child: child,
+              ),
             ),
           );
         },

@@ -352,6 +352,25 @@ class DownloadManager extends ChangeNotifier {
     await _persistCompleted();
   }
 
+  Future<void> deleteAllDownloads() async {
+    final doneTasks =
+        _tasks.where((t) => t.status == DownloadStatus.done).toList();
+    for (final task in doneTasks) {
+      final path = task.filePath;
+      if (path != null && path.isNotEmpty) {
+        final file = File(path);
+        if (await file.exists()) {
+          try {
+            await file.delete();
+          } catch (_) {}
+        }
+      }
+      _tasks.remove(task);
+    }
+    notifyListeners();
+    await _persistCompleted();
+  }
+
   Future<void> retry(DownloadTask task) async {
     _tasks.remove(task);
     await enqueue(task.song, dirOverride: task.targetDir);

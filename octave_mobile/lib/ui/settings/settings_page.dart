@@ -8,7 +8,9 @@ import '../../core/stats/listening_stats_controller.dart';
 import '../../core/update/update_controller.dart';
 import '../stats/stats_page.dart';
 import '../widgets/octave_logo.dart';
+import 'backup_import_page.dart';
 import 'equalizer_page.dart';
+import 'storage_page.dart';
 
 class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
@@ -248,6 +250,46 @@ class SettingsPage extends StatelessWidget {
                     Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const DownloadsSettingsPage(),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  leading: const Icon(Icons.storage_rounded),
+                  title: const Text('Storage'),
+                  subtitle: const Text(
+                    'Manage downloads and cache',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const StoragePage(),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                ListTile(
+                  contentPadding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  leading: const Icon(Icons.import_export_rounded),
+                  title: const Text('Backup & import'),
+                  subtitle: const Text(
+                    'Import Spotify, Apple Music, or YouTube playlists',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const BackupImportPage(),
                       ),
                     );
                   },

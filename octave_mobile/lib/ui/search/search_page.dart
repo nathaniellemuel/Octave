@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import '../../core/innertube/music_repository.dart';
 import '../../core/player/player_controller.dart';
@@ -127,7 +128,8 @@ class _SearchPageState extends State<SearchPage> {
               onSubmitted: _submit,
             ),
           ),
-          Padding(
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Row(
               children: [
@@ -147,6 +149,12 @@ class _SearchPageState extends State<SearchPage> {
                   label: const Text('Playlists'),
                   selected: _filter == SearchFilter.playlists,
                   onSelected: (_) => _setFilter(SearchFilter.playlists),
+                ),
+                const SizedBox(width: 8),
+                ChoiceChip(
+                  label: const Text('Podcasts'),
+                  selected: _filter == SearchFilter.podcasts,
+                  onSelected: (_) => _setFilter(SearchFilter.podcasts),
                 ),
               ],
             ),
@@ -389,12 +397,14 @@ class _SearchPageState extends State<SearchPage> {
       final history = context.read<SearchHistoryController>();
       final player = context.read<PlayerController>();
       return ListView.builder(
+        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
         padding: const EdgeInsets.only(bottom: 100),
         itemCount: results.songs.length,
         itemBuilder: (ctx, i) {
           final song = results.songs[i];
           return SongTile(
             song: song,
+            showLikeButton: false,
             onViewDownloads: widget.onViewDownloads,
             onTap: () {
               unawaited(history.addRecentSong(song));
@@ -405,7 +415,94 @@ class _SearchPageState extends State<SearchPage> {
       );
     }
 
+    if (_filter == SearchFilter.podcasts) {
+      final history = context.read<SearchHistoryController>();
+      final player = context.read<PlayerController>();
+      return ListView(
+        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+        padding: const EdgeInsets.only(bottom: 100),
+        children: [
+          if (results.collections.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+              child: Text(
+                'Shows',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            for (final col in results.collections)
+              ListTile(
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CollectionPage(
+                        collection: col,
+                        onViewDownloads: widget.onViewDownloads,
+                      ),
+                    ),
+                  );
+                },
+                leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: CachedNetworkImage(
+                    imageUrl: col.thumbnailUrl.isNotEmpty
+                        ? col.thumbnailUrl
+                        : col.highResThumb,
+                    width: 52,
+                    height: 52,
+                    fit: BoxFit.cover,
+                    errorWidget: (c, u, e) => Container(
+                      width: 52,
+                      height: 52,
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      child: const Icon(Icons.podcasts_rounded),
+                    ),
+                  ),
+                ),
+                title: Text(
+                  col.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  col.subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+              ),
+          ],
+          if (results.songs.isNotEmpty) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Text(
+                'Episodes',
+                style: theme.textTheme.titleSmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            for (final song in results.songs)
+              SongTile(
+                song: song,
+                showLikeButton: false,
+                onViewDownloads: widget.onViewDownloads,
+                onTap: () {
+                  unawaited(history.addRecentSong(song));
+                  player.playSong(song);
+                },
+              ),
+          ],
+        ],
+      );
+    }
+
     return ListView.builder(
+      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       padding: const EdgeInsets.only(bottom: 100),
       itemCount: results.collections.length,
       itemBuilder: (ctx, i) {

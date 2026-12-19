@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -141,6 +142,47 @@ class EqualizerController extends ChangeNotifier {
     await _persist();
   }
 
+  List<int> effectiveBandLevels() {
+    final eff = _bands.map((b) => b.levelMb).toList();
+    if (_bassBoost > 0 && eff.length >= 5) {
+      final t = _bassBoost / 1000.0;
+      eff[0] += (t * 420).round();
+      eff[1] -= (t * 200).round();
+      eff[2] += (t * 40).round();
+      eff[3] += (t * 240).round();
+      eff[4] += (t * 280).round();
+    } else if (_bassBoost > 0 && eff.isNotEmpty) {
+      eff[0] += ((_bassBoost / 1000.0) * 420).round();
+    }
+
+    if (eff.isNotEmpty) {
+      final peak = eff.reduce(math.max);
+      if (peak > 500) {
+        final shift = peak - 500;
+        for (var i = 0; i < eff.length; i++) {
+          eff[i] -= shift;
+        }
+      }
+      for (var i = 0; i < eff.length; i++) {
+        eff[i] = eff[i].clamp(_bands[i].minLevelMb, _bands[i].maxLevelMb);
+      }
+    }
+    return eff;
+  }
+
+  Future<void> _syncBandsToNative() async {
+    if (!Platform.isAndroid || !_supported) return;
+    final levels = effectiveBandLevels();
+    for (var i = 0; i < _bands.length && i < levels.length; i++) {
+      try {
+        await _channel.invokeMethod('setBandLevel', {
+          'band': _bands[i].index,
+          'levelMb': levels[i],
+        });
+      } catch (_) {}
+    }
+  }
+
   Future<void> setBandLevel(int bandIndex, int levelMb) async {
     if (bandIndex < 0 || bandIndex >= _bands.length) return;
     final b = _bands[bandIndex];
@@ -148,14 +190,7 @@ class EqualizerController extends ChangeNotifier {
     _bands[bandIndex] = b.copyWith(levelMb: clamped);
     _preset = 'Custom';
     notifyListeners();
-    if (Platform.isAndroid && _supported) {
-      try {
-        await _channel.invokeMethod('setBandLevel', {
-          'band': bandIndex,
-          'levelMb': clamped,
-        });
-      } catch (_) {}
-    }
+    await _syncBandsToNative();
     await _persist();
   }
 
@@ -166,6 +201,7 @@ class EqualizerController extends ChangeNotifier {
       try {
         await _channel.invokeMethod('setBassBoost', {'strength': _bassBoost});
       } catch (_) {}
+      await _syncBandsToNative();
     }
     await _persist();
   }
@@ -223,12 +259,7 @@ class EqualizerController extends ChangeNotifier {
     if (!Platform.isAndroid || !_supported) return;
     try {
       await _channel.invokeMethod('setEnabled', {'enabled': _enabled});
-      for (final b in _bands) {
-        await _channel.invokeMethod('setBandLevel', {
-          'band': b.index,
-          'levelMb': b.levelMb,
-        });
-      }
+      await _syncBandsToNative();
       await _channel.invokeMethod('setBassBoost', {'strength': _bassBoost});
     } catch (_) {}
   }

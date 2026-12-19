@@ -17,6 +17,7 @@ class SongTile extends StatelessWidget {
     this.showIndex,
     this.compact = false,
     this.minimalTrailing = false,
+    this.showLikeButton = true,
     this.playlistId,
   });
 
@@ -26,17 +27,23 @@ class SongTile extends StatelessWidget {
   final int? showIndex;
   final bool compact;
   final bool minimalTrailing;
+  final bool showLikeButton;
   final String? playlistId;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final player = context.watch<PlayerController>();
-    final downloads = context.watch<DownloadManager>();
-    final likedSongs = context.watch<LikedSongsController>();
-    final isCurrent = player.current?.videoId == song.videoId;
-    final task = downloads.taskFor(song.videoId);
-    final isLiked = likedSongs.isLiked(song.videoId);
+    final isCurrent = context.select<PlayerController, bool>(
+      (p) => p.current?.videoId == song.videoId,
+    );
+    final task = context.select<DownloadManager, DownloadTask?>(
+      (d) => d.taskFor(song.videoId),
+    );
+    final isLiked = showLikeButton && !minimalTrailing
+        ? context.select<LikedSongsController, bool>(
+            (l) => l.isLiked(song.videoId),
+          )
+        : false;
 
     final subtitleParts = <String>[song.artist];
     if (song.durationLabel.isNotEmpty) {
@@ -44,145 +51,154 @@ class SongTile extends StatelessWidget {
     }
 
     final thumbSize = compact ? 48.0 : 52.0;
+    final memWidth =
+        (thumbSize * MediaQuery.devicePixelRatioOf(context)).round();
 
-    return ListTile(
-      dense: compact,
-      visualDensity: compact ? const VisualDensity(vertical: -1) : null,
-      contentPadding: compact
-          ? const EdgeInsets.symmetric(horizontal: 12, vertical: 0)
-          : null,
-      selected: isCurrent,
-      selectedTileColor: theme.colorScheme.secondaryContainer.withValues(alpha: 0.45),
-      onTap: onTap ?? () => player.playSong(song),
-      leading: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (showIndex != null)
-            SizedBox(
-              width: 24,
-              child: Text(
-                '${showIndex! + 1}',
-                textAlign: TextAlign.center,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: isCurrent
-                      ? theme.colorScheme.primary
-                      : theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: CachedNetworkImage(
-              imageUrl: song.thumbnailUrl.isNotEmpty
-                  ? song.thumbnailUrl
-                  : song.highResThumb,
-              width: thumbSize,
-              height: thumbSize,
-              fit: BoxFit.cover,
-              placeholder: (ctx, url) => Container(
-                width: thumbSize,
-                height: thumbSize,
-                color: theme.colorScheme.surfaceContainerHighest,
-                child: const Icon(Icons.music_note_rounded, size: 22),
-              ),
-              errorWidget: (ctx, url, err) => Container(
-                width: thumbSize,
-                height: thumbSize,
-                color: theme.colorScheme.surfaceContainerHighest,
-                child: const Icon(Icons.music_note_rounded, size: 22),
-              ),
-            ),
-          ),
-        ],
-      ),
-      title: Text(
-        song.title,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodyLarge?.copyWith(
-          fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
-          color: isCurrent ? theme.colorScheme.primary : null,
-        ),
-      ),
-      subtitle: Text(
-        subtitleParts.join(' • '),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodyMedium?.copyWith(
-          color: theme.colorScheme.onSurfaceVariant,
-        ),
-      ),
-      trailing: minimalTrailing
-          ? IconButton(
-              tooltip: 'More options',
-              visualDensity: VisualDensity.compact,
-              constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-              padding: EdgeInsets.zero,
-              icon: const Icon(Icons.more_vert_rounded, size: 20),
-              onPressed: () => showSongOptionsSheet(
-                context,
-                song,
-                onViewDownloads: onViewDownloads,
-                playlistId: playlistId,
-              ),
-            )
-          : Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                IconButton(
-                  tooltip:
-                      isLiked ? 'Remove from Liked Songs' : 'Add to Liked Songs',
-                  visualDensity: VisualDensity.compact,
-                  constraints:
-                      const BoxConstraints.tightFor(width: 34, height: 34),
-                  padding: EdgeInsets.zero,
-                  icon: Icon(
-                    isLiked
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    size: 20,
-                    color: isLiked
+    return RepaintBoundary(
+      child: ListTile(
+        dense: compact,
+        visualDensity: compact ? const VisualDensity(vertical: -1) : null,
+        contentPadding: compact
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 0)
+            : null,
+        selected: isCurrent,
+        selectedTileColor:
+            theme.colorScheme.secondaryContainer.withValues(alpha: 0.45),
+        onTap: onTap ?? () => context.read<PlayerController>().playSong(song),
+        leading: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (showIndex != null)
+              SizedBox(
+                width: 24,
+                child: Text(
+                  '${showIndex! + 1}',
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: isCurrent
                         ? theme.colorScheme.primary
                         : theme.colorScheme.onSurfaceVariant,
                   ),
-                  onPressed: () async {
-                    final nowLiked = await likedSongs.toggle(song);
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          nowLiked
-                              ? 'Added "${song.title}" to Liked Songs'
-                              : 'Removed "${song.title}" from Liked Songs',
-                        ),
-                      ),
-                    );
-                  },
                 ),
-                _DownloadIndicator(
-                  task: task,
-                  onDownload: () => triggerSongDownload(
-                    context,
-                    song,
-                    onViewDownloads: onViewDownloads,
-                  ),
+              ),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: CachedNetworkImage(
+                imageUrl: song.thumbnailUrl.isNotEmpty
+                    ? song.thumbnailUrl
+                    : song.highResThumb,
+                width: thumbSize,
+                height: thumbSize,
+                memCacheWidth: memWidth,
+                fit: BoxFit.cover,
+                placeholder: (ctx, url) => Container(
+                  width: thumbSize,
+                  height: thumbSize,
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  child: const Icon(Icons.music_note_rounded, size: 22),
                 ),
-                IconButton(
-                  tooltip: 'More options',
-                  visualDensity: VisualDensity.compact,
-                  constraints:
-                      const BoxConstraints.tightFor(width: 34, height: 34),
-                  padding: EdgeInsets.zero,
-                  icon: const Icon(Icons.more_vert_rounded, size: 20),
-                  onPressed: () => showSongOptionsSheet(
-                    context,
-                    song,
-                    onViewDownloads: onViewDownloads,
-                    playlistId: playlistId,
-                  ),
+                errorWidget: (ctx, url, err) => Container(
+                  width: thumbSize,
+                  height: thumbSize,
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  child: const Icon(Icons.music_note_rounded, size: 22),
                 ),
-              ],
+              ),
             ),
+          ],
+        ),
+        title: Text(
+          song.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyLarge?.copyWith(
+            fontWeight: isCurrent ? FontWeight.w600 : FontWeight.w500,
+            color: isCurrent ? theme.colorScheme.primary : null,
+          ),
+        ),
+        subtitle: Text(
+          subtitleParts.join(' • '),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        trailing: minimalTrailing
+            ? IconButton(
+                tooltip: 'More options',
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints.tightFor(width: 34, height: 34),
+                padding: EdgeInsets.zero,
+                icon: const Icon(Icons.more_vert_rounded, size: 20),
+                onPressed: () => showSongOptionsSheet(
+                  context,
+                  song,
+                  onViewDownloads: onViewDownloads,
+                  playlistId: playlistId,
+                ),
+              )
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (showLikeButton)
+                    IconButton(
+                      tooltip: isLiked
+                          ? 'Remove from Liked Songs'
+                          : 'Add to Liked Songs',
+                      visualDensity: VisualDensity.compact,
+                      constraints:
+                          const BoxConstraints.tightFor(width: 34, height: 34),
+                      padding: EdgeInsets.zero,
+                      icon: Icon(
+                        isLiked
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        size: 20,
+                        color: isLiked
+                            ? theme.colorScheme.primary
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                      onPressed: () async {
+                        final nowLiked =
+                            await context.read<LikedSongsController>().toggle(song);
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              nowLiked
+                                  ? 'Added "${song.title}" to Liked Songs'
+                                  : 'Removed "${song.title}" from Liked Songs',
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  _DownloadIndicator(
+                    task: task,
+                    onDownload: () => triggerSongDownload(
+                      context,
+                      song,
+                      onViewDownloads: onViewDownloads,
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'More options',
+                    visualDensity: VisualDensity.compact,
+                    constraints:
+                        const BoxConstraints.tightFor(width: 34, height: 34),
+                    padding: EdgeInsets.zero,
+                    icon: const Icon(Icons.more_vert_rounded, size: 20),
+                    onPressed: () => showSongOptionsSheet(
+                      context,
+                      song,
+                      onViewDownloads: onViewDownloads,
+                      playlistId: playlistId,
+                    ),
+                  ),
+                ],
+              ),
+      ),
     );
   }
 }

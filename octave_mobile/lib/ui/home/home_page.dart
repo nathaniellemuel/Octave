@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../core/engine/youtube_engine.dart';
@@ -13,6 +14,7 @@ import '../../core/stats/listening_stats_controller.dart';
 import '../collection/collection_page.dart';
 import '../history/history_page.dart';
 import '../settings/settings_page.dart';
+import '../widgets/christmas_snow_overlay.dart';
 import '../widgets/expressive_refresh_indicator.dart';
 import '../widgets/octave_logo.dart';
 import '../widgets/song_tile.dart';
@@ -50,6 +52,29 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   List<Song> _recommended = const [];
   String? _recommendedSeedTitle;
   String? _recommendedSeedId;
+  bool _snowing = false;
+  double _logoScale = 1.0;
+
+  static const _powerChannel = MethodChannel('octave/power');
+
+  void _onLogoTapped() {
+    unawaited(() async {
+      try {
+        await _powerChannel.invokeMethod('vibrateTick');
+      } catch (_) {
+        unawaited(HapticFeedback.mediumImpact());
+      }
+    }());
+    setState(() {
+      _logoScale = 1.16;
+      _snowing = !_snowing;
+    });
+    Future<void>.delayed(const Duration(milliseconds: 160), () {
+      if (mounted) {
+        setState(() => _logoScale = 1.0);
+      }
+    });
+  }
 
   @override
   void initState() {
@@ -201,76 +226,102 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final engine = context.watch<YouTubeEngine>();
+    final engineError = context.select<YouTubeEngine, String?>((e) => e.error);
     final player = context.read<PlayerController>();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: const Row(
-          children: [
-            OctaveLogo(size: 28),
-            SizedBox(width: 10),
-            Text('Octave'),
-          ],
-        ),
-        actions: [
-          IconButton(
-            tooltip: 'Listening history',
-            icon: const Icon(Icons.history_rounded),
-            onPressed: () {
-              Navigator.of(context, rootNavigator: true).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => HistoryPage(
-                    onViewDownloads: widget.onViewDownloads,
+    return Stack(
+      children: [
+        Scaffold(
+          appBar: AppBar(
+            title: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: _onLogoTapped,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  AnimatedScale(
+                    scale: _logoScale,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutBack,
+                    child: const OctaveLogo(size: 28),
                   ),
-                ),
-              );
-            },
-          ),
-          IconButton(
-            tooltip: 'Settings',
-            icon: const Icon(Icons.settings_outlined),
-            onPressed: () {
-              Navigator.of(context, rootNavigator: true).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const SettingsPage(),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          if (engine.error != null)
-            MaterialBanner(
-              content: Text(engine.error!),
-              leading:
-                  Icon(Icons.cloud_off_rounded, color: theme.colorScheme.error),
-              actions: [
-                TextButton(
-                  onPressed: () async {
-                    await engine.reload();
-                    await _load(
-                      forceRefresh: true,
-                      moodParams: _selectedMoodParams,
-                    );
-                  },
-                  child: const Text('Retry'),
-                ),
-              ],
-            ),
-          Expanded(
-            child: ExpressiveRefreshIndicator(
-              onRefresh: () => _load(
-                forceRefresh: true,
-                moodParams: _selectedMoodParams,
+                  const SizedBox(width: 10),
+                  const Text('Octave'),
+                ],
               ),
-              child: _buildBody(theme, player),
             ),
+            actions: [
+              IconButton(
+                tooltip: 'Listening history',
+                icon: const Icon(Icons.history_rounded),
+                onPressed: () {
+                  Navigator.of(context, rootNavigator: true).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => HistoryPage(
+                        onViewDownloads: widget.onViewDownloads,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              IconButton(
+                tooltip: 'Settings',
+                icon: const Icon(Icons.settings_outlined),
+                onPressed: () {
+                  Navigator.of(context, rootNavigator: true).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SettingsPage(),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
-        ],
-      ),
+          body: Column(
+            children: [
+              if (engineError != null)
+                MaterialBanner(
+                  content: Text(engineError),
+                  leading: Icon(
+                    Icons.cloud_off_rounded,
+                    color: theme.colorScheme.error,
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () async {
+                        await context.read<YouTubeEngine>().reload();
+                        await _load(
+                          forceRefresh: true,
+                          moodParams: _selectedMoodParams,
+                        );
+                      },
+                      child: const Text('Retry'),
+                    ),
+                  ],
+                ),
+              Expanded(
+                child: ExpressiveRefreshIndicator(
+                  onRefresh: () => _load(
+                    forceRefresh: true,
+                    moodParams: _selectedMoodParams,
+                  ),
+                  child: _buildBody(theme, player),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Positioned.fill(
+          child: ChristmasSnowOverlay(
+            active: _snowing,
+            onFinished: () {
+              if (mounted) {
+                setState(() => _snowing = false);
+              }
+            },
+          ),
+        ),
+      ],
     );
   }
 
@@ -323,9 +374,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final speedDialSongs = _collectSpeedDialSongs(recent, liked, sections);
 
     return ListView(
+      scrollCacheExtent: const ScrollCacheExtent.pixels(800),
       physics: const AlwaysScrollableScrollPhysics(
         parent: BouncingScrollPhysics(
-          decelerationRate: ScrollDecelerationRate.fast,
+          decelerationRate: ScrollDecelerationRate.normal,
         ),
       ),
       padding: const EdgeInsets.only(bottom: 112),
@@ -381,19 +433,25 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           ),
         const WrappedHomeCard(),
         if (speedDialSongs.isNotEmpty && _selectedMoodParams == null)
-          _buildSpeedDial(context, theme, player, speedDialSongs),
+          RepaintBoundary(
+            child: _buildSpeedDial(context, theme, player, speedDialSongs),
+          ),
         if (recent.isNotEmpty && _selectedMoodParams == null)
-          _buildRecentlyPlayed(theme, player, recent),
+          RepaintBoundary(
+            child: _buildRecentlyPlayed(theme, player, recent),
+          ),
         if (_recommended.isNotEmpty && _selectedMoodParams == null)
-          _buildSection(
-            context,
-            theme,
-            player,
-            HomeSection(
-              title: _recommendedSeedTitle != null
-                  ? 'Similar to $_recommendedSeedTitle'
-                  : 'Recommended for you',
-              items: _recommended,
+          RepaintBoundary(
+            child: _buildSection(
+              context,
+              theme,
+              player,
+              HomeSection(
+                title: _recommendedSeedTitle != null
+                    ? 'Similar to $_recommendedSeedTitle'
+                    : 'Recommended for you',
+                items: _recommended,
+              ),
             ),
           ),
         if (sections.isEmpty)
@@ -405,7 +463,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           )
         else
           for (final section in sections)
-            _buildSection(context, theme, player, section),
+            RepaintBoundary(
+              child: _buildSection(context, theme, player, section),
+            ),
         if (chips.isNotEmpty) _buildMoodsGrid(theme, chips),
       ],
     );
@@ -795,6 +855,7 @@ class _SpeedDialTile extends StatelessWidget {
               imageUrl: song.highResThumb.isNotEmpty
                   ? song.highResThumb
                   : song.thumbnailUrl,
+              memCacheWidth: (140 * MediaQuery.devicePixelRatioOf(context)).round(),
               fit: BoxFit.cover,
               errorWidget: (c, u, e) => const Icon(Icons.music_note_rounded),
             ),

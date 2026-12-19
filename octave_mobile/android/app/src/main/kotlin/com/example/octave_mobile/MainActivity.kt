@@ -15,6 +15,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.os.StatFs
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -71,6 +72,18 @@ class MainActivity : AudioServiceActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableHighRefreshRate()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        enableHighRefreshRate()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            enableHighRefreshRate()
+        }
     }
 
     private fun enableHighRefreshRate() {
@@ -234,7 +247,7 @@ class MainActivity : AudioServiceActivity() {
                         val bb = bassBoost
                         if (bb != null) {
                             try {
-                                val scaled = (strength * 0.6).toInt().coerceIn(0, 600)
+                                val scaled = (strength * 0.22).toInt().coerceIn(0, 220)
                                 bb.setStrength(scaled.toShort())
                                 bb.enabled = eqEnabled && strength > 0
                                 result.success(true)
@@ -290,6 +303,31 @@ class MainActivity : AudioServiceActivity() {
                                     "abis" to Build.SUPPORTED_ABIS.toList()
                                 )
                             )
+                        }
+                    }
+
+                    "canInstallPackages" -> {
+                        val allowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+                            packageManager.canRequestPackageInstalls()
+                        result.success(allowed)
+                    }
+
+                    "requestInstallPermission" -> {
+                        try {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                                !packageManager.canRequestPackageInstalls()
+                            ) {
+                                val permIntent = Intent(
+                                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    Uri.parse("package:$packageName")
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                startActivity(permIntent)
+                                result.success(false)
+                            } else {
+                                result.success(true)
+                            }
+                        } catch (_: Throwable) {
+                            result.success(false)
                         }
                     }
 
@@ -366,6 +404,24 @@ class MainActivity : AudioServiceActivity() {
                             } catch (e: Throwable) {
                                 result.error("POWER_ERR", e.message, null)
                             }
+                        }
+                    }
+                    "getStorageOverview" -> {
+                        try {
+                            val stat = StatFs(Environment.getDataDirectory().path)
+                            result.success(
+                                mapOf(
+                                    "totalBytes" to stat.totalBytes,
+                                    "availableBytes" to stat.availableBytes
+                                )
+                            )
+                        } catch (_: Throwable) {
+                            result.success(
+                                mapOf(
+                                    "totalBytes" to 0L,
+                                    "availableBytes" to 0L
+                                )
+                            )
                         }
                     }
                     "vibrateTick" -> {
