@@ -296,14 +296,14 @@ class MainActivity : AudioServiceActivity() {
                             }
                             result.success(
                                 mapOf(
-                                    "version" to (pkgInfo.versionName ?: "0.3.1"),
+                                    "version" to (pkgInfo.versionName ?: "0.4.0"),
                                     "abis" to Build.SUPPORTED_ABIS.toList()
                                 )
                             )
                         } catch (t: Throwable) {
                             result.success(
                                 mapOf(
-                                    "version" to "0.3.1",
+                                    "version" to "0.4.0",
                                     "abis" to Build.SUPPORTED_ABIS.toList()
                                 )
                             )
