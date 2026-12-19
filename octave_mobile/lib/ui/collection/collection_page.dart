@@ -181,6 +181,7 @@ class _CollectionPageState extends State<CollectionPage> {
                   itemBuilder: (ctx, i) => SongTile(
                     song: songs[i],
                     showIndex: i,
+                    showLikeButton: false,
                     onViewDownloads: widget.onViewDownloads,
                     onTap: () => player.playSongs(songs, startIndex: i),
                   ),

@@ -52,24 +52,23 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   List<Song> _recommended = const [];
   String? _recommendedSeedTitle;
   String? _recommendedSeedId;
-  bool _snowing = false;
+  int _snowBurstId = 0;
   double _logoScale = 1.0;
 
   static const _powerChannel = MethodChannel('octave/power');
 
   void _onLogoTapped() {
-    unawaited(() async {
-      try {
-        await _powerChannel.invokeMethod('vibrateTick');
-      } catch (_) {
-        unawaited(HapticFeedback.mediumImpact());
-      }
-    }());
+    unawaited(HapticFeedback.heavyImpact());
+    unawaited(
+      _powerChannel
+          .invokeMethod<bool>('vibrateTick')
+          .catchError((_) => false),
+    );
     setState(() {
-      _logoScale = 1.16;
-      _snowing = !_snowing;
+      _logoScale = 1.18;
+      _snowBurstId++;
     });
-    Future<void>.delayed(const Duration(milliseconds: 160), () {
+    Future<void>.delayed(const Duration(milliseconds: 170), () {
       if (mounted) {
         setState(() => _logoScale = 1.0);
       }
@@ -233,21 +232,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       children: [
         Scaffold(
           appBar: AppBar(
-            title: GestureDetector(
-              behavior: HitTestBehavior.opaque,
+            title: InkWell(
+              borderRadius: BorderRadius.circular(16),
               onTap: _onLogoTapped,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  AnimatedScale(
-                    scale: _logoScale,
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOutBack,
-                    child: const OctaveLogo(size: 28),
-                  ),
-                  const SizedBox(width: 10),
-                  const Text('Octave'),
-                ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AnimatedScale(
+                      scale: _logoScale,
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeOutBack,
+                      child: const OctaveLogo(size: 28),
+                    ),
+                    const SizedBox(width: 10),
+                    const Text('Octave'),
+                  ],
+                ),
               ),
             ),
             actions: [
@@ -313,12 +315,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
         Positioned.fill(
           child: ChristmasSnowOverlay(
-            active: _snowing,
-            onFinished: () {
-              if (mounted) {
-                setState(() => _snowing = false);
-              }
-            },
+            burstId: _snowBurstId,
           ),
         ),
       ],
@@ -376,9 +373,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     return ListView(
       scrollCacheExtent: const ScrollCacheExtent.pixels(800),
       physics: const AlwaysScrollableScrollPhysics(
-        parent: BouncingScrollPhysics(
-          decelerationRate: ScrollDecelerationRate.normal,
-        ),
+        parent: ClampingScrollPhysics(),
       ),
       padding: const EdgeInsets.only(bottom: 112),
       children: [
@@ -1104,6 +1099,8 @@ class _SquareCard extends StatelessWidget {
                 imageUrl: imageUrl,
                 width: width,
                 height: width,
+                memCacheWidth:
+                    (width * MediaQuery.devicePixelRatioOf(context)).round(),
                 fit: BoxFit.cover,
                 placeholder: (c, u) => Container(
                   width: width,

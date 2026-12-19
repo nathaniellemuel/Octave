@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -379,22 +378,19 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
           '${widget.song.title} — ${widget.song.artist}\nhttps://music.youtube.com/watch?v=${widget.song.videoId}';
 
       if (target == 'ig') {
-        final useSticker = _mode == ShareCardMode.lyrics
-            ? _cardStyle != _CardStyle.blurredArt
-            : !_songBlurBackdrop;
         final topBg = Color.alphaBlend(
-          _activeColor.withValues(alpha: 0.78),
-          const Color(0xFF1A1A1E),
+          _activeColor.withValues(alpha: 0.85),
+          const Color(0xFF1E1E24),
         );
         final bottomBg = Color.alphaBlend(
-          _activeColor.withValues(alpha: 0.45),
-          const Color(0xFF0A0A0C),
+          _activeColor.withValues(alpha: 0.35),
+          const Color(0xFF0A0A0E),
         );
         await _shareChannel.invokeMethod<String>('shareToInstagramStory', {
           'imagePath': path,
           'topColor': _toHex(topBg),
           'bottomColor': _toHex(bottomBg),
-          'asSticker': useSticker,
+          'asSticker': true,
         });
       } else if (target == 'whatsapp') {
         await _shareChannel.invokeMethod<String>('shareToPackage', {
@@ -861,6 +857,7 @@ class _LyricsShareCard extends StatelessWidget {
     };
 
     return ClipRRect(
+      clipBehavior: Clip.antiAliasWithSaveLayer,
       borderRadius: BorderRadius.circular(22),
       child: Stack(
         children: [
@@ -869,16 +866,20 @@ class _LyricsShareCard extends StatelessWidget {
                 ? Stack(
                     fit: StackFit.expand,
                     children: [
-                      SongArtwork.fromSong(
-                        song,
-                        fit: BoxFit.cover,
-                        placeholderIconSize: 48,
-                      ),
-                      BackdropFilter(
-                        filter: ui.ImageFilter.blur(sigmaX: 24, sigmaY: 24),
-                        child: Container(
-                          color: Colors.black.withValues(alpha: 0.46),
+                      ImageFiltered(
+                        imageFilter: ui.ImageFilter.blur(
+                          sigmaX: 24,
+                          sigmaY: 24,
+                          tileMode: TileMode.clamp,
                         ),
+                        child: SongArtwork.fromSong(
+                          song,
+                          fit: BoxFit.cover,
+                          placeholderIconSize: 48,
+                        ),
+                      ),
+                      ColoredBox(
+                        color: Colors.black.withValues(alpha: 0.42),
                       ),
                     ],
                   )
@@ -1102,6 +1103,7 @@ class _SongShareCard extends StatelessWidget {
     }
 
     return ClipRRect(
+      clipBehavior: Clip.antiAliasWithSaveLayer,
       borderRadius: BorderRadius.circular(24),
       child: SizedBox(
         width: 270,
@@ -1110,16 +1112,20 @@ class _SongShareCard extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             if (artUrl.isNotEmpty) ...[
-              CachedNetworkImage(
-                imageUrl: artUrl,
-                fit: BoxFit.cover,
-                errorWidget: (c, u, e) => Container(color: baseColor),
-              ),
-              BackdropFilter(
-                filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-                child: Container(
-                  color: Colors.black.withValues(alpha: 0.34),
+              ImageFiltered(
+                imageFilter: ui.ImageFilter.blur(
+                  sigmaX: 22,
+                  sigmaY: 22,
+                  tileMode: TileMode.clamp,
                 ),
+                child: SongArtwork.fromSong(
+                  song,
+                  fit: BoxFit.cover,
+                  placeholderIconSize: 48,
+                ),
+              ),
+              ColoredBox(
+                color: Colors.black.withValues(alpha: 0.34),
               ),
             ] else
               Container(color: baseColor),

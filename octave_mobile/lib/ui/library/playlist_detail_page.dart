@@ -130,6 +130,7 @@ class LikedSongsPage extends StatelessWidget {
                 for (int i = 0; i < liked.length; i++)
                   SongTile(
                     song: liked[i],
+                    showLikeButton: false,
                     onViewDownloads: onViewDownloads,
                     onTap: () => player.playSongs(liked, startIndex: i),
                   ),
@@ -219,6 +220,7 @@ class TopSongsPage extends StatelessWidget {
                   SongTile(
                     song: songs[i],
                     showIndex: i,
+                    showLikeButton: false,
                     onViewDownloads: onViewDownloads,
                     onTap: () => player.playSongs(songs, startIndex: i),
                   ),
@@ -465,6 +467,7 @@ class UserPlaylistPage extends StatelessWidget {
               SongTile(
                 song: songs[i],
                 playlistId: playlist.id,
+                showLikeButton: false,
                 onViewDownloads: onViewDownloads,
                 onTap: () => player.playSongs(songs, startIndex: i),
               ),

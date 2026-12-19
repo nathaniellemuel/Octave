@@ -27,7 +27,7 @@ class BackupImportPage extends StatelessWidget {
     final cs = theme.colorScheme;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Backup & import')),
+      appBar: AppBar(title: const Text('Import')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
         children: [

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/download/download_manager.dart';
 import '../../core/settings/storage_manager.dart';
+import '../widgets/expressive_refresh_indicator.dart';
 
 class StoragePage extends StatefulWidget {
   const StoragePage({super.key});
@@ -86,9 +87,12 @@ class _StoragePageState extends State<StoragePage> {
       appBar: AppBar(title: const Text('Storage')),
       body: _loading && data == null
           ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
+          : ExpressiveRefreshIndicator(
               onRefresh: _refresh,
               child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(
+                  parent: ClampingScrollPhysics(),
+                ),
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
                 children: [
                   Row(

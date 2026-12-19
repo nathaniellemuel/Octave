@@ -279,7 +279,7 @@ class SettingsPage extends StatelessWidget {
                   contentPadding:
                       const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                   leading: const Icon(Icons.import_export_rounded),
-                  title: const Text('Backup & import'),
+                  title: const Text('Import'),
                   subtitle: const Text(
                     'Import Spotify, Apple Music, or YouTube playlists',
                     maxLines: 1,

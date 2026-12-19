@@ -120,7 +120,7 @@ class _ExpressiveRefreshIndicatorState extends State<ExpressiveRefreshIndicator>
           notification.overscroll < 0 &&
           notification.metrics.pixels <= 0 &&
           notification.dragDetails != null) {
-        _updatePull(_pullOffset + (-notification.overscroll * 0.55));
+        _updatePull(_pullOffset + (-notification.overscroll * 0.65));
       }
       return false;
     }

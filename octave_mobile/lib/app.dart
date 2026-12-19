@@ -71,9 +71,7 @@ class _SmoothScrollBehavior extends MaterialScrollBehavior {
 
   @override
   ScrollPhysics getScrollPhysics(BuildContext context) =>
-      const BouncingScrollPhysics(
-        decelerationRate: ScrollDecelerationRate.normal,
-      );
+      const ClampingScrollPhysics();
 
   @override
   Widget buildOverscrollIndicator(
