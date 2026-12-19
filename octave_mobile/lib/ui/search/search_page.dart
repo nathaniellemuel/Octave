@@ -393,7 +393,7 @@ class _SearchPageState extends State<SearchPage> {
       return const Center(child: Text('No results found'));
     }
 
-    if (_filter == SearchFilter.songs) {
+    if (_filter == SearchFilter.songs || _filter == SearchFilter.podcasts) {
       final history = context.read<SearchHistoryController>();
       final player = context.read<PlayerController>();
       return ListView.builder(
@@ -412,92 +412,6 @@ class _SearchPageState extends State<SearchPage> {
             },
           );
         },
-      );
-    }
-
-    if (_filter == SearchFilter.podcasts) {
-      final history = context.read<SearchHistoryController>();
-      final player = context.read<PlayerController>();
-      return ListView(
-        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
-        padding: const EdgeInsets.only(bottom: 100),
-        children: [
-          if (results.collections.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-              child: Text(
-                'Shows',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            for (final col in results.collections)
-              ListTile(
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CollectionPage(
-                        collection: col,
-                        onViewDownloads: widget.onViewDownloads,
-                      ),
-                    ),
-                  );
-                },
-                leading: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: CachedNetworkImage(
-                    imageUrl: col.thumbnailUrl.isNotEmpty
-                        ? col.thumbnailUrl
-                        : col.highResThumb,
-                    width: 52,
-                    height: 52,
-                    fit: BoxFit.cover,
-                    errorWidget: (c, u, e) => Container(
-                      width: 52,
-                      height: 52,
-                      color: theme.colorScheme.surfaceContainerHighest,
-                      child: const Icon(Icons.podcasts_rounded),
-                    ),
-                  ),
-                ),
-                title: Text(
-                  col.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  col.subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-              ),
-          ],
-          if (results.songs.isNotEmpty) ...[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Text(
-                'Episodes',
-                style: theme.textTheme.titleSmall?.copyWith(
-                  color: theme.colorScheme.primary,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            for (final song in results.songs)
-              SongTile(
-                song: song,
-                showLikeButton: false,
-                onViewDownloads: widget.onViewDownloads,
-                onTap: () {
-                  unawaited(history.addRecentSong(song));
-                  player.playSong(song);
-                },
-              ),
-          ],
-        ],
       );
     }
 

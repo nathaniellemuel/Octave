@@ -171,7 +171,9 @@ class YtmParser {
             'browseId',
           ]) as String?;
 
-          if (pageType == 'MUSIC_PAGE_TYPE_ARTIST') {
+          if (pageType == 'MUSIC_PAGE_TYPE_ARTIST' ||
+              pageType == 'MUSIC_PAGE_TYPE_PODCAST_SHOW_DETAIL_PAGE' ||
+              (browseId != null && browseId.startsWith('MPSP'))) {
             artists.add(text);
           } else if (pageType == 'MUSIC_PAGE_TYPE_ALBUM') {
             album = text;

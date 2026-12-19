@@ -26,7 +26,7 @@ class MusicRepository {
   static const _songsParams = 'EgWKAQIIAWoMEA4QChADEAQQCRAF';
   static const _albumsParams = 'EgWKAQIYAWoMEA4QChADEAQQCRAF';
   static const _playlistsParams = 'EgeKAQQoADgBagwQDhAKEAMQBBAJEAU=';
-  static const _podcastsParams = 'EgWKAQJYAWoMEA4QChADEAQQCRAF';
+  static const _podcastsParams = 'EgWKAQJIAWoMEA4QChADEAQQCRAF';
 
   Future<List<HomeSection>> home({bool forceRefresh = false}) async {
     final feed = await homeFeed(forceRefresh: forceRefresh);
@@ -169,15 +169,14 @@ class MusicRepository {
         'params': _podcastsParams,
       });
       var songs = YtmParser.parseSearchSongs(json);
-      var cols = YtmParser.parseSearchCollections(json);
-      if (songs.isEmpty && cols.isEmpty) {
+      if (songs.isEmpty) {
         final fallback = await _transport.post('search', {
           'query': '$trimmed podcast',
+          'params': _podcastsParams,
         });
         songs = YtmParser.parseSearchSongs(fallback);
-        cols = YtmParser.parseSearchCollections(fallback);
       }
-      return SearchResults(songs: songs, collections: cols);
+      return SearchResults(songs: songs);
     }
     final params = switch (filter) {
       SearchFilter.songs => _songsParams,
