@@ -30,6 +30,7 @@ class _ExpressiveRefreshIndicatorState extends State<ExpressiveRefreshIndicator>
   double _pullOffset = 0;
   double _baseRotation = 0;
   bool _refreshing = false;
+  bool _settling = false;
   bool _armedHaptic = false;
 
   @override
@@ -42,10 +43,19 @@ class _ExpressiveRefreshIndicatorState extends State<ExpressiveRefreshIndicator>
     _settleController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 280),
-    )..addListener(() {
+    )
+      ..addListener(() {
         final anim = _settleAnim;
         if (anim != null && mounted) {
           setState(() => _pullOffset = anim.value);
+        }
+      })
+      ..addStatusListener((status) {
+        if ((status == AnimationStatus.completed ||
+                status == AnimationStatus.dismissed) &&
+            _settling &&
+            mounted) {
+          setState(() => _settling = false);
         }
       });
   }
@@ -59,6 +69,9 @@ class _ExpressiveRefreshIndicatorState extends State<ExpressiveRefreshIndicator>
 
   void _animatePullTo(double target) {
     _settleController.stop();
+    if (!_settling && mounted) {
+      setState(() => _settling = true);
+    }
     _settleAnim = Tween<double>(begin: _pullOffset, end: target).animate(
       CurvedAnimation(
         parent: _settleController,
@@ -168,7 +181,10 @@ class _ExpressiveRefreshIndicatorState extends State<ExpressiveRefreshIndicator>
           },
           child: NotificationListener<ScrollNotification>(
             onNotification: _handleScroll,
-            child: widget.child,
+            child: AbsorbPointer(
+              absorbing: _refreshing || _settling,
+              child: widget.child,
+            ),
           ),
         ),
         if (visible)

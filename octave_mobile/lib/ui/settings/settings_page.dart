@@ -715,6 +715,7 @@ class ListeningSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final settings = context.watch<SettingsController>();
     final stats = context.watch<ListeningStatsController>();
     final eq = context.watch<EqualizerController>();
     final totalPlays = stats.totalPlays(StatsRange.allTime);
@@ -729,20 +730,36 @@ class ListeningSettingsPage extends StatelessWidget {
         children: [
           _SectionHeader(title: 'Audio', theme: theme),
           Card(
-            child: ListTile(
-              leading: const Icon(Icons.equalizer_rounded),
-              title: const Text('Equalizer'),
-              subtitle: Text(
-                eq.enabled ? 'On • ${eq.preset}' : 'Off • 5-band EQ & Bass boost',
-              ),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: () {
-                Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => const EqualizerPage(),
+            child: Column(
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.equalizer_rounded),
+                  title: const Text('Equalizer'),
+                  subtitle: Text(
+                    eq.enabled
+                        ? 'On • ${eq.preset}'
+                        : 'Off • 5-band EQ & Bass boost',
                   ),
-                );
-              },
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const EqualizerPage(),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1, indent: 16, endIndent: 16),
+                SwitchListTile(
+                  secondary: const Icon(Icons.data_saver_on_rounded),
+                  title: const Text('Data saver'),
+                  subtitle: const Text(
+                    'Load lower-resolution cover art to save mobile data',
+                  ),
+                  value: settings.dataSaver,
+                  onChanged: settings.setDataSaver,
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 20),

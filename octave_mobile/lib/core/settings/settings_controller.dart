@@ -17,6 +17,10 @@ class SettingsController extends ChangeNotifier {
   static const _kWrappedDismissedYear = 'wrapped_dismissed_year';
   static const _kPlayerSliderStyle = 'player_slider_style';
   static const _kWeatherTheme = 'weather_theme';
+  static const _kDataSaver = 'data_saver';
+
+  static bool _globalDataSaver = false;
+  static bool get isDataSaverEnabled => _globalDataSaver;
 
   static const List<({String name, int color})> themeColors = [
     (name: 'Google Blue', color: 0xFF4285F4),
@@ -42,6 +46,7 @@ class SettingsController extends ChangeNotifier {
   int? _wrappedDismissedYear;
   PlayerSliderStyle _playerSliderStyle = PlayerSliderStyle.standard;
   bool _weatherTheme = false;
+  bool _dataSaver = false;
 
   ThemeMode get themeMode => _themeMode;
   bool get dynamicColor => _dynamicColor;
@@ -54,6 +59,7 @@ class SettingsController extends ChangeNotifier {
   int? get wrappedDismissedYear => _wrappedDismissedYear;
   PlayerSliderStyle get playerSliderStyle => _playerSliderStyle;
   bool get weatherTheme => _weatherTheme;
+  bool get dataSaver => _dataSaver;
 
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
@@ -81,6 +87,8 @@ class SettingsController extends ChangeNotifier {
       _ => PlayerSliderStyle.standard,
     };
     _weatherTheme = _prefs?.getBool(_kWeatherTheme) ?? false;
+    _dataSaver = _prefs?.getBool(_kDataSaver) ?? false;
+    _globalDataSaver = _dataSaver;
     notifyListeners();
   }
 
@@ -125,6 +133,16 @@ class SettingsController extends ChangeNotifier {
     _playerSliderStyle = style;
     notifyListeners();
     await _prefs?.setString(_kPlayerSliderStyle, style.name);
+  }
+
+  Future<void> setDataSaver(bool value) async {
+    _dataSaver = value;
+    _globalDataSaver = value;
+    try {
+      PaintingBinding.instance.imageCache.clear();
+    } catch (_) {}
+    notifyListeners();
+    await _prefs?.setBool(_kDataSaver, value);
   }
 
   Future<void> setThemeColor(int argb) async {

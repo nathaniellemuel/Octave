@@ -94,7 +94,7 @@ class _AppShellState extends State<AppShell> {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
+        if (didPop || ModalRoute.of(context)?.isCurrent != true) return;
         final currentNav = _navKeys[_tabIndex].currentState;
         if (currentNav != null && currentNav.canPop()) {
           currentNav.pop();

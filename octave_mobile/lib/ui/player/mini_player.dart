@@ -13,8 +13,6 @@ class MiniPlayer extends StatelessWidget {
   void _openNowPlaying(BuildContext context) {
     Navigator.of(context, rootNavigator: true).push(
       PageRouteBuilder<void>(
-        opaque: false,
-        barrierColor: Colors.black54,
         transitionDuration: const Duration(milliseconds: 360),
         reverseTransitionDuration: const Duration(milliseconds: 300),
         pageBuilder: (ctx, anim, secAnim) =>

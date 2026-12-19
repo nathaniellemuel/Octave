@@ -114,6 +114,7 @@ class _WrappedPageState extends State<WrappedPage>
   bool _isPaused = false;
   bool _isSharing = false;
   bool _isMuted = false;
+  bool _startedWrappedAudio = false;
 
   @override
   void initState() {
@@ -130,6 +131,7 @@ class _WrappedPageState extends State<WrappedPage>
       if (topSongs.isNotEmpty) {
         final top = topSongs.first.song;
         if (_player!.current?.videoId != top.videoId || !_player!.playing) {
+          _startedWrappedAudio = true;
           unawaited(_player!.playSong(top, radio: false));
         }
       }
@@ -192,6 +194,9 @@ class _WrappedPageState extends State<WrappedPage>
   void dispose() {
     if (_isMuted) {
       unawaited(_player?.setMuted(false));
+    }
+    if (_startedWrappedAudio) {
+      unawaited(_player?.clearPlayback());
     }
     _storyController.removeStatusListener(_onStoryStatus);
     _storyController.dispose();

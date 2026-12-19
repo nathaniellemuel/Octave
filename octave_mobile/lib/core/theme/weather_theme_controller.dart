@@ -27,6 +27,11 @@ class WeatherThemeInfo {
   final String label;
   final Color seedColor;
   final DateTime updatedAt;
+
+  bool get isRaining =>
+      (code >= 51 && code <= 67) ||
+      (code >= 80 && code <= 82) ||
+      (code >= 95 && code <= 99);
 }
 
 class WeatherThemeController extends ChangeNotifier {

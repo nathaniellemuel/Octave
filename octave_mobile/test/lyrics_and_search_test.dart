@@ -401,6 +401,53 @@ void main() {
       expect(WeatherThemeController.mapWmoCode(63, isDay: true).label, 'Rainy');
       expect(WeatherThemeController.mapWmoCode(73, isDay: true).label, 'Snowy');
       expect(WeatherThemeController.mapWmoCode(95, isDay: true).label, 'Thunderstorm');
+
+      final now = DateTime.now();
+      expect(
+        WeatherThemeInfo(
+          code: 63,
+          isDay: true,
+          label: 'Rainy',
+          seedColor: const Color(0xFF1E88E5),
+          updatedAt: now,
+        ).isRaining,
+        isTrue,
+      );
+      expect(
+        WeatherThemeInfo(
+          code: 0,
+          isDay: true,
+          label: 'Sunny',
+          seedColor: const Color(0xFFF59E0B),
+          updatedAt: now,
+        ).isRaining,
+        isFalse,
+      );
+    });
+
+    test('Data saver lowers artwork resolution and restores cleanly when disabled', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsController();
+      await settings.load();
+      addTearDown(() async => settings.setDataSaver(false));
+
+      await settings.setDataSaver(true);
+      expect(SettingsController.isDataSaverEnabled, isTrue);
+      expect(
+        upgradeArtworkUrl('https://lh3.googleusercontent.com/abc=w60-h60-l90-rj'),
+        'https://lh3.googleusercontent.com/abc=w240-h240-l70-rj',
+      );
+      expect(
+        upgradeArtworkUrl('https://i.ytimg.com/vi/qU9mHegkTc4/hqdefault.jpg'),
+        'https://i.ytimg.com/vi/qU9mHegkTc4/mqdefault.jpg',
+      );
+
+      await settings.setDataSaver(false);
+      expect(SettingsController.isDataSaverEnabled, isFalse);
+      expect(
+        upgradeArtworkUrl('https://i.ytimg.com/vi/qU9mHegkTc4/hqdefault.jpg'),
+        'https://i.ytimg.com/vi/qU9mHegkTc4/maxresdefault.jpg',
+      );
     });
   });
 

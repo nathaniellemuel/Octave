@@ -1,13 +1,22 @@
+import '../settings/settings_controller.dart';
+
 String upgradeArtworkUrl(String url, {String? videoId, int size = 1200}) {
   final trimmed = url.trim();
+  final saver = SettingsController.isDataSaverEnabled;
+  final targetSize = saver ? 240 : size;
+  final quality = saver ? 'l70' : 'l90';
+
   if (trimmed.contains('googleusercontent.com') ||
       trimmed.contains('ggpht.com')) {
     final sizePattern = RegExp(r'=(w\d+-h\d+|s\d+)[^?]*$');
     if (sizePattern.hasMatch(trimmed)) {
-      return trimmed.replaceFirst(sizePattern, '=w$size-h$size-l90-rj');
+      return trimmed.replaceFirst(
+        sizePattern,
+        '=w$targetSize-h$targetSize-$quality-rj',
+      );
     }
     if (!trimmed.contains('=')) {
-      return '$trimmed=w$size-h$size-l90-rj';
+      return '$trimmed=w$targetSize-h$targetSize-$quality-rj';
     }
     return trimmed;
   }
@@ -17,7 +26,9 @@ String upgradeArtworkUrl(String url, {String? videoId, int size = 1200}) {
         ? videoId
         : RegExp(r'/vi/([^/]+)/').firstMatch(trimmed)?.group(1);
     if (vid != null && vid.isNotEmpty) {
-      return 'https://i.ytimg.com/vi/$vid/maxresdefault.jpg';
+      return saver
+          ? 'https://i.ytimg.com/vi/$vid/mqdefault.jpg'
+          : 'https://i.ytimg.com/vi/$vid/maxresdefault.jpg';
     }
   }
   return trimmed;

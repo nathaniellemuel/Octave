@@ -296,6 +296,25 @@ class PlayerController extends ChangeNotifier {
     _emit();
   }
 
+  Future<void> clearPlayback() async {
+    _flushListenedTime();
+    _playing = false;
+    _buffering = false;
+    _position = Duration.zero;
+    _duration = Duration.zero;
+    _queue.clear();
+    _index = -1;
+    try {
+      if (_playingLocal) {
+        await _localPlayer.stop();
+      } else {
+        await _engine.pause();
+      }
+    } catch (_) {}
+    _playingLocal = false;
+    _emit();
+  }
+
   Future<void> seek(Duration target) async {
     _position = target;
     _emit();
