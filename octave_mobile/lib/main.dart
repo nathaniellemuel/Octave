@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -15,6 +16,7 @@ import 'core/search/search_history_controller.dart';
 import 'core/settings/settings_controller.dart';
 import 'core/stats/listening_stats_controller.dart';
 import 'core/theme/artwork_color_controller.dart';
+import 'core/theme/weather_theme_controller.dart';
 import 'core/update/update_controller.dart';
 
 Future<void> main() async {
@@ -39,6 +41,11 @@ Future<void> main() async {
   final searchHistory = SearchHistoryController();
   await searchHistory.load();
   final artworkColor = ArtworkColorController(player);
+  final weatherTheme = WeatherThemeController();
+  await weatherTheme.load();
+  if (settings.weatherTheme) {
+    unawaited(weatherTheme.refreshIfStale());
+  }
   final updater = UpdateController();
   await updater.init();
   final equalizer = EqualizerController();
@@ -67,6 +74,7 @@ Future<void> main() async {
         ChangeNotifierProvider.value(value: playlists),
         ChangeNotifierProvider.value(value: searchHistory),
         ChangeNotifierProvider.value(value: artworkColor),
+        ChangeNotifierProvider.value(value: weatherTheme),
         ChangeNotifierProvider.value(value: updater),
         ChangeNotifierProvider.value(value: equalizer),
       ],

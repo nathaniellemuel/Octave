@@ -5,9 +5,11 @@ import '../../core/download/storage_helper.dart';
 import '../../core/player/equalizer_controller.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/stats/listening_stats_controller.dart';
+import '../../core/theme/weather_theme_controller.dart';
 import '../../core/update/update_controller.dart';
 import '../stats/stats_page.dart';
 import '../widgets/octave_logo.dart';
+import '../widgets/player_seek_bar.dart';
 import 'backup_import_page.dart';
 import 'equalizer_page.dart';
 import 'storage_page.dart';
@@ -169,11 +171,13 @@ class SettingsPage extends StatelessWidget {
       ThemeMode.dark => settings.pureBlack ? 'Pure black' : 'Dark',
       ThemeMode.system => 'System',
     };
-    final appearanceSubtitle = settings.artworkDynamicColor
-        ? '$themeSummary • Match song artwork'
-        : settings.dynamicColor
-            ? '$themeSummary • Material You'
-            : '$themeSummary • Custom color';
+    final appearanceSubtitle = settings.weatherTheme
+        ? '$themeSummary • Weather theme'
+        : settings.artworkDynamicColor
+            ? '$themeSummary • Match song artwork'
+            : settings.dynamicColor
+                ? '$themeSummary • Material You'
+                : '$themeSummary • Custom color';
 
     final listeningSubtitle = eq.enabled
         ? 'Equalizer (${eq.preset}) • Statistics • Background'
@@ -350,10 +354,95 @@ class SettingsPage extends StatelessWidget {
 class AppearanceSettingsPage extends StatelessWidget {
   const AppearanceSettingsPage({super.key});
 
+  Future<void> _toggleWeatherTheme(
+    BuildContext context,
+    SettingsController settings,
+    WeatherThemeController weather,
+    bool enable,
+  ) async {
+    if (!enable) {
+      await settings.setWeatherTheme(false);
+      return;
+    }
+    final status = await weather.refresh(requestPermission: true);
+    if (!context.mounted) return;
+    if (status == WeatherRefreshStatus.updated) {
+      await settings.setWeatherTheme(true);
+      if (!context.mounted) return;
+      final label = weather.info?.label ?? 'Local weather';
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Weather theme active: $label')),
+      );
+    } else if (status == WeatherRefreshStatus.permissionDenied) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Location permission is optional. Enable it anytime to use Weather theme.',
+          ),
+        ),
+      );
+    } else if (status == WeatherRefreshStatus.locationUnavailable) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Could not read device location. Make sure GPS/Location is turned on.',
+          ),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not fetch weather right now. Please try again.'),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showSliderStyleDialog(
+    BuildContext context,
+    SettingsController settings,
+  ) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        final theme = Theme.of(ctx);
+        final cs = theme.colorScheme;
+        final current = settings.playerSliderStyle;
+        return Dialog(
+          backgroundColor: cs.surfaceContainerHigh,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(28),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final style in PlayerSliderStyle.values) ...[
+                  _SliderStyleOptionTile(
+                    style: style,
+                    selected: style == current,
+                    onTap: () async {
+                      await settings.setPlayerSliderStyle(style);
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                    },
+                  ),
+                  if (style != PlayerSliderStyle.values.last)
+                    const SizedBox(height: 8),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final settings = context.watch<SettingsController>();
+    final weather = context.watch<WeatherThemeController>();
 
     return Scaffold(
       appBar: AppBar(title: const Text('Appearance')),
@@ -421,6 +510,45 @@ class AppearanceSettingsPage extends StatelessWidget {
                 children: [
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
+                    title: const Text('Weather theme'),
+                    subtitle: Text(
+                      weather.loading
+                          ? 'Checking local weather…'
+                          : settings.weatherTheme && weather.info != null
+                              ? '${weather.info!.label} • Adapting app colors'
+                              : 'Adapt theme color to local weather (optional location)',
+                    ),
+                    value: settings.weatherTheme,
+                    onChanged: weather.loading
+                        ? null
+                        : (v) => _toggleWeatherTheme(
+                              context,
+                              settings,
+                              weather,
+                              v,
+                            ),
+                  ),
+                  if (settings.weatherTheme)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: weather.loading
+                              ? null
+                              : () => _toggleWeatherTheme(
+                                    context,
+                                    settings,
+                                    weather,
+                                    true,
+                                  ),
+                          icon: const Icon(Icons.my_location_rounded, size: 18),
+                          label: const Text('Refresh weather'),
+                        ),
+                      ),
+                    ),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
                     title: const Text('Match song artwork color'),
                     subtitle: const Text(
                       'Adapt app theme color to the currently playing song',
@@ -484,7 +612,85 @@ class AppearanceSettingsPage extends StatelessWidget {
               ),
             ),
           ),
+          const SizedBox(height: 20),
+          _SectionHeader(title: 'Player', theme: theme),
+          Card(
+            child: ListTile(
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              leading: const Icon(Icons.linear_scale_rounded),
+              title: const Text('Slider style'),
+              subtitle: Text(playerSliderStyleLabel(settings.playerSliderStyle)),
+              trailing: SliderStylePreview(
+                style: settings.playerSliderStyle,
+                width: 68,
+                height: 26,
+              ),
+              onTap: () => _showSliderStyleDialog(context, settings),
+            ),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+class _SliderStyleOptionTile extends StatelessWidget {
+  const _SliderStyleOptionTile({
+    required this.style,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final PlayerSliderStyle style;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final bg = selected ? cs.primaryContainer : cs.surfaceContainer;
+    final fg = selected ? cs.onPrimaryContainer : cs.onSurface;
+
+    return Material(
+      color: bg,
+      borderRadius: BorderRadius.circular(20),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              if (selected)
+                SizedBox(
+                  width: 72,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Icon(Icons.check_rounded, color: fg),
+                  ),
+                )
+              else
+                SliderStylePreview(
+                  style: style,
+                  color: cs.primary,
+                  width: 72,
+                  height: 28,
+                ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Text(
+                  playerSliderStyleLabel(style),
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: fg,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

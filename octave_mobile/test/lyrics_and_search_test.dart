@@ -14,6 +14,7 @@ import 'package:octave_mobile/core/search/search_history_controller.dart';
 import 'package:octave_mobile/core/settings/settings_controller.dart';
 import 'package:octave_mobile/core/settings/storage_manager.dart';
 import 'package:octave_mobile/core/stats/listening_stats_controller.dart';
+import 'package:octave_mobile/core/theme/weather_theme_controller.dart';
 import 'package:octave_mobile/core/update/update_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -371,6 +372,35 @@ void main() {
 
       await settings.restoreWrappedOnHome();
       expect(settings.wrappedDismissedYear, isNull);
+    });
+
+    test('persists playerSliderStyle and keeps weatherTheme exclusive with artworkDynamicColor', () async {
+      SharedPreferences.setMockInitialValues({});
+      final settings = SettingsController();
+      await settings.load();
+      expect(settings.playerSliderStyle, PlayerSliderStyle.standard);
+
+      await settings.setPlayerSliderStyle(PlayerSliderStyle.squiggly);
+      await settings.setWeatherTheme(true);
+      expect(settings.weatherTheme, isTrue);
+      expect(settings.artworkDynamicColor, isFalse);
+
+      final reloaded = SettingsController();
+      await reloaded.load();
+      expect(reloaded.playerSliderStyle, PlayerSliderStyle.squiggly);
+      expect(reloaded.weatherTheme, isTrue);
+
+      await reloaded.setArtworkDynamicColor(true);
+      expect(reloaded.artworkDynamicColor, isTrue);
+      expect(reloaded.weatherTheme, isFalse);
+    });
+
+    test('WeatherThemeController.mapWmoCode maps weather conditions to labels and colors', () {
+      expect(WeatherThemeController.mapWmoCode(0, isDay: true).label, 'Sunny');
+      expect(WeatherThemeController.mapWmoCode(0, isDay: false).label, 'Clear night');
+      expect(WeatherThemeController.mapWmoCode(63, isDay: true).label, 'Rainy');
+      expect(WeatherThemeController.mapWmoCode(73, isDay: true).label, 'Snowy');
+      expect(WeatherThemeController.mapWmoCode(95, isDay: true).label, 'Thunderstorm');
     });
   });
 

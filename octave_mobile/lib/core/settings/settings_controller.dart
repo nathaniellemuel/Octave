@@ -3,6 +3,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 enum AudioQuality { high, saver }
 
+enum PlayerSliderStyle { standard, standardWithBuffer, wavy, slim, squiggly }
+
 class SettingsController extends ChangeNotifier {
   static const _kThemeMode = 'theme_mode';
   static const _kDynamicColor = 'dynamic_color';
@@ -13,6 +15,8 @@ class SettingsController extends ChangeNotifier {
   static const _kAskEveryTime = 'ask_every_time';
   static const _kAudioQuality = 'audio_quality';
   static const _kWrappedDismissedYear = 'wrapped_dismissed_year';
+  static const _kPlayerSliderStyle = 'player_slider_style';
+  static const _kWeatherTheme = 'weather_theme';
 
   static const List<({String name, int color})> themeColors = [
     (name: 'Google Blue', color: 0xFF4285F4),
@@ -36,6 +40,8 @@ class SettingsController extends ChangeNotifier {
   bool _askEveryTime = false;
   AudioQuality _audioQuality = AudioQuality.high;
   int? _wrappedDismissedYear;
+  PlayerSliderStyle _playerSliderStyle = PlayerSliderStyle.standard;
+  bool _weatherTheme = false;
 
   ThemeMode get themeMode => _themeMode;
   bool get dynamicColor => _dynamicColor;
@@ -46,6 +52,8 @@ class SettingsController extends ChangeNotifier {
   bool get askEveryTime => _askEveryTime;
   AudioQuality get audioQuality => _audioQuality;
   int? get wrappedDismissedYear => _wrappedDismissedYear;
+  PlayerSliderStyle get playerSliderStyle => _playerSliderStyle;
+  bool get weatherTheme => _weatherTheme;
 
   Future<void> load() async {
     _prefs = await SharedPreferences.getInstance();
@@ -64,6 +72,15 @@ class SettingsController extends ChangeNotifier {
     final qualStr = _prefs?.getString(_kAudioQuality);
     _audioQuality = qualStr == 'saver' ? AudioQuality.saver : AudioQuality.high;
     _wrappedDismissedYear = _prefs?.getInt(_kWrappedDismissedYear);
+    final sliderStr = _prefs?.getString(_kPlayerSliderStyle);
+    _playerSliderStyle = switch (sliderStr) {
+      'standardWithBuffer' => PlayerSliderStyle.standardWithBuffer,
+      'wavy' => PlayerSliderStyle.wavy,
+      'slim' => PlayerSliderStyle.slim,
+      'squiggly' => PlayerSliderStyle.squiggly,
+      _ => PlayerSliderStyle.standard,
+    };
+    _weatherTheme = _prefs?.getBool(_kWeatherTheme) ?? false;
     notifyListeners();
   }
 
@@ -86,8 +103,28 @@ class SettingsController extends ChangeNotifier {
 
   Future<void> setArtworkDynamicColor(bool value) async {
     _artworkDynamicColor = value;
+    if (value) {
+      _weatherTheme = false;
+      await _prefs?.setBool(_kWeatherTheme, false);
+    }
     notifyListeners();
     await _prefs?.setBool(_kArtworkDynamicColor, value);
+  }
+
+  Future<void> setWeatherTheme(bool value) async {
+    _weatherTheme = value;
+    if (value) {
+      _artworkDynamicColor = false;
+      await _prefs?.setBool(_kArtworkDynamicColor, false);
+    }
+    notifyListeners();
+    await _prefs?.setBool(_kWeatherTheme, value);
+  }
+
+  Future<void> setPlayerSliderStyle(PlayerSliderStyle style) async {
+    _playerSliderStyle = style;
+    notifyListeners();
+    await _prefs?.setString(_kPlayerSliderStyle, style.name);
   }
 
   Future<void> setThemeColor(int argb) async {

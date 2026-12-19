@@ -159,9 +159,17 @@ class _ExpressiveRefreshIndicatorState extends State<ExpressiveRefreshIndicator>
 
     return Stack(
       children: [
-        NotificationListener<ScrollNotification>(
-          onNotification: _handleScroll,
-          child: widget.child,
+        NotificationListener<OverscrollIndicatorNotification>(
+          onNotification: (overscroll) {
+            if (overscroll.leading) {
+              overscroll.disallowIndicator();
+            }
+            return false;
+          },
+          child: NotificationListener<ScrollNotification>(
+            onNotification: _handleScroll,
+            child: widget.child,
+          ),
         ),
         if (visible)
           Positioned(

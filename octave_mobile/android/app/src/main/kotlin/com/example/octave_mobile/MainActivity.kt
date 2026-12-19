@@ -1,9 +1,12 @@
 package com.example.octave_mobile
 
+import android.Manifest
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
 import android.media.MediaScannerConnection
 import android.media.audiofx.AudioEffect
 import android.media.audiofx.BassBoost
@@ -22,6 +25,7 @@ import android.os.VibratorManager
 import android.provider.MediaStore
 import android.provider.Settings
 import android.util.Log
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
 import com.yausername.youtubedl_android.YoutubeDL
@@ -422,6 +426,100 @@ class MainActivity : AudioServiceActivity() {
                                     "availableBytes" to 0L
                                 )
                             )
+                        }
+                    }
+                    "vibratePop" -> {
+                        try {
+                            val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                val vm = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+                                vm?.defaultVibrator
+                            } else {
+                                @Suppress("DEPRECATION")
+                                getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+                            }
+                            if (vibrator != null && vibrator.hasVibrator()) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    vibrator.vibrate(
+                                        VibrationEffect.createOneShot(42L, 235)
+                                    )
+                                } else {
+                                    @Suppress("DEPRECATION")
+                                    vibrator.vibrate(42L)
+                                }
+                            }
+                            result.success(true)
+                        } catch (_: Throwable) {
+                            result.success(false)
+                        }
+                    }
+                    "getLastLocation" -> {
+                        val hasCoarse = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        ) == PackageManager.PERMISSION_GRANTED
+                        val hasFine = ContextCompat.checkSelfPermission(
+                            this,
+                            Manifest.permission.ACCESS_FINE_LOCATION
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (!hasCoarse && !hasFine) {
+                            result.success(null)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                            if (lm == null) {
+                                result.success(null)
+                                return@setMethodCallHandler
+                            }
+                            var best: Location? = null
+                            val providers = listOf(
+                                LocationManager.NETWORK_PROVIDER,
+                                LocationManager.GPS_PROVIDER,
+                                LocationManager.PASSIVE_PROVIDER
+                            )
+                            for (provider in providers) {
+                                try {
+                                    val loc = lm.getLastKnownLocation(provider)
+                                    if (loc != null && (best == null || loc.time > best!!.time)) {
+                                        best = loc
+                                    }
+                                } catch (_: Throwable) {
+                                }
+                            }
+                            if (best != null) {
+                                result.success(
+                                    mapOf(
+                                        "lat" to best!!.latitude,
+                                        "lon" to best!!.longitude
+                                    )
+                                )
+                            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                try {
+                                    val targetProvider = if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                                        LocationManager.NETWORK_PROVIDER
+                                    } else {
+                                        LocationManager.GPS_PROVIDER
+                                    }
+                                    lm.getCurrentLocation(targetProvider, null, mainExecutor) { loc ->
+                                        if (loc != null) {
+                                            result.success(
+                                                mapOf(
+                                                    "lat" to loc.latitude,
+                                                    "lon" to loc.longitude
+                                                )
+                                            )
+                                        } else {
+                                            result.success(null)
+                                        }
+                                    }
+                                } catch (_: Throwable) {
+                                    result.success(null)
+                                }
+                            } else {
+                                result.success(null)
+                            }
+                        } catch (_: Throwable) {
+                            result.success(null)
                         }
                     }
                     "vibrateTick" -> {

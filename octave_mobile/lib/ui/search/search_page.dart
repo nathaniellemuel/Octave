@@ -397,6 +397,7 @@ class _SearchPageState extends State<SearchPage> {
       final history = context.read<SearchHistoryController>();
       final player = context.read<PlayerController>();
       return ListView.builder(
+        addAutomaticKeepAlives: false,
         scrollCacheExtent: const ScrollCacheExtent.pixels(600),
         padding: const EdgeInsets.only(bottom: 100),
         itemCount: results.songs.length,
@@ -416,6 +417,7 @@ class _SearchPageState extends State<SearchPage> {
     }
 
     return ListView.builder(
+      addAutomaticKeepAlives: false,
       scrollCacheExtent: const ScrollCacheExtent.pixels(600),
       padding: const EdgeInsets.only(bottom: 100),
       itemCount: results.collections.length,

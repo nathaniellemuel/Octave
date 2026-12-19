@@ -7,8 +7,10 @@ import '../../core/library/liked_songs_controller.dart';
 import '../../core/lyrics/lyrics_service.dart';
 import '../../core/models/music_models.dart';
 import '../../core/player/player_controller.dart';
+import '../../core/settings/settings_controller.dart';
 import '../share/share_studio_page.dart';
 import '../widgets/download_action.dart';
+import '../widgets/player_seek_bar.dart';
 import '../widgets/playlist_sheets.dart';
 import '../widgets/song_artwork.dart';
 import 'queue_sheet.dart';
@@ -360,25 +362,37 @@ class _NowPlayingPageState extends State<NowPlayingPage>
                 ],
               ),
               const SizedBox(height: 14),
-              SliderTheme(
-                data: SliderTheme.of(context).copyWith(
-                  trackHeight: 4,
-                  thumbShape:
-                      const RoundSliderThumbShape(enabledThumbRadius: 7),
-                ),
-                child: Slider(
-                  value: durationMs > 0 ? positionMs : 0,
-                  max: durationMs > 0 ? durationMs : 1,
-                  onChanged: durationMs > 0
-                      ? (v) => setState(() => _dragValue = v)
-                      : null,
-                  onChangeEnd: durationMs > 0
-                      ? (v) {
-                          setState(() => _dragValue = null);
-                          player.seek(Duration(milliseconds: v.round()));
-                        }
-                      : null,
-                ),
+              Builder(
+                builder: (ctx) {
+                  final sliderStyle =
+                      ctx.select<SettingsController, PlayerSliderStyle>(
+                    (s) => s.playerSliderStyle,
+                  );
+                  final fraction = durationMs > 0
+                      ? (positionMs / durationMs).clamp(0.0, 1.0)
+                      : 0.0;
+                  final buffered = song.isLocal
+                      ? 1.0
+                      : (fraction + 0.14).clamp(0.0, 1.0);
+                  return PlayerSeekBar(
+                    value: fraction,
+                    bufferedValue: buffered,
+                    style: sliderStyle,
+                    isPlaying: player.playing && !player.buffering,
+                    enabled: durationMs > 0,
+                    onChanged: durationMs > 0
+                        ? (f) => setState(() => _dragValue = f * durationMs)
+                        : null,
+                    onChangeEnd: durationMs > 0
+                        ? (f) {
+                            setState(() => _dragValue = null);
+                            player.seek(
+                              Duration(milliseconds: (f * durationMs).round()),
+                            );
+                          }
+                        : null,
+                  );
+                },
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 6),

@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'core/engine/engine_view.dart';
 import 'core/settings/settings_controller.dart';
 import 'core/theme/artwork_color_controller.dart';
+import 'core/theme/weather_theme_controller.dart';
 import 'theme/app_theme.dart';
 import 'ui/shell.dart';
 
@@ -16,11 +17,15 @@ class OctaveApp extends StatelessWidget {
     final artworkSeed = context.select<ArtworkColorController, Color?>(
       (c) => c.activeSeedColor,
     );
+    final weatherSeed = context.select<WeatherThemeController, Color?>(
+      (w) => w.activeSeedColor,
+    );
 
     return DynamicColorBuilder(
       builder: (lightDynamic, darkDynamic) {
+        final useWeatherSeed = settings.weatherTheme && weatherSeed != null;
         final useArtworkSeed =
-            settings.artworkDynamicColor && artworkSeed != null;
+            !useWeatherSeed && settings.artworkDynamicColor && artworkSeed != null;
         return MaterialApp(
           title: 'Octave',
           debugShowCheckedModeBanner: false,
@@ -30,15 +35,21 @@ class OctaveApp extends StatelessWidget {
           themeAnimationCurve: Curves.easeOutCubic,
           theme: AppTheme.build(
             brightness: Brightness.light,
-            dynamicSeedColor: useArtworkSeed ? artworkSeed : lightDynamic?.primary,
-            useDynamicColor: useArtworkSeed || settings.dynamicColor,
+            dynamicSeedColor: useWeatherSeed
+                ? weatherSeed
+                : (useArtworkSeed ? artworkSeed : lightDynamic?.primary),
+            useDynamicColor:
+                useWeatherSeed || useArtworkSeed || settings.dynamicColor,
             customSeedColor: Color(settings.themeColorValue),
             pureBlack: settings.pureBlack,
           ),
           darkTheme: AppTheme.build(
             brightness: Brightness.dark,
-            dynamicSeedColor: useArtworkSeed ? artworkSeed : darkDynamic?.primary,
-            useDynamicColor: useArtworkSeed || settings.dynamicColor,
+            dynamicSeedColor: useWeatherSeed
+                ? weatherSeed
+                : (useArtworkSeed ? artworkSeed : darkDynamic?.primary),
+            useDynamicColor:
+                useWeatherSeed || useArtworkSeed || settings.dynamicColor,
             customSeedColor: Color(settings.themeColorValue),
             pureBlack: settings.pureBlack,
           ),
@@ -79,5 +90,8 @@ class _SmoothScrollBehavior extends MaterialScrollBehavior {
     Widget child,
     ScrollableDetails details,
   ) =>
-      child;
+      StretchingOverscrollIndicator(
+        axisDirection: details.direction,
+        child: child,
+      );
 }

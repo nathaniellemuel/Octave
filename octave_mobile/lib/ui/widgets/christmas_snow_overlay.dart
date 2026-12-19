@@ -1,114 +1,188 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
+
+class ChristmasSnowController extends ChangeNotifier {
+  final List<Offset> _pendingOrigins = [];
+
+  void shoot({Offset origin = const Offset(48, 56)}) {
+    _pendingOrigins.add(origin);
+    notifyListeners();
+  }
+
+  List<Offset> takePendingOrigins() {
+    if (_pendingOrigins.isEmpty) return const [];
+    final out = List<Offset>.from(_pendingOrigins);
+    _pendingOrigins.clear();
+    return out;
+  }
+}
 
 class ChristmasSnowOverlay extends StatefulWidget {
   const ChristmasSnowOverlay({
     super.key,
-    required this.burstId,
-    this.onFinished,
+    required this.controller,
   });
 
-  final int burstId;
-  final VoidCallback? onFinished;
+  final ChristmasSnowController controller;
 
   @override
   State<ChristmasSnowOverlay> createState() => _ChristmasSnowOverlayState();
 }
 
-class _SnowFlake {
-  const _SnowFlake({
-    required this.xFrac,
-    required this.startY,
-    required this.speed,
+class _LiveSnowFlake {
+  _LiveSnowFlake({
+    required this.x,
+    required this.y,
+    required this.vx,
+    required this.vy,
+    required this.gravity,
+    required this.terminalVy,
     required this.radius,
     required this.swayAmp,
     required this.swayFreq,
     required this.phase,
     required this.alpha,
     required this.isCrystal,
+    required this.angle,
     required this.spinSpeed,
   });
 
-  final double xFrac;
-  final double startY;
-  final double speed;
+  double x;
+  double y;
+  double vx;
+  double vy;
+  final double gravity;
+  final double terminalVy;
   final double radius;
   final double swayAmp;
   final double swayFreq;
   final double phase;
   final double alpha;
   final bool isCrystal;
+  double angle;
   final double spinSpeed;
+  double age = 0;
 }
 
 class _ChristmasSnowOverlayState extends State<ChristmasSnowOverlay>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller;
-  late List<_SnowFlake> _flakes;
-
-  List<_SnowFlake> _generateFlakes(int seed) {
-    final rng = math.Random(20261225 + seed * 37);
-    return List.generate(64, (i) {
-      final immediateWave = i < 24;
-      final isCrystal = i % 3 != 0;
-      return _SnowFlake(
-        xFrac: rng.nextDouble(),
-        startY: immediateWave
-            ? (-0.02 + rng.nextDouble() * 0.16)
-            : (-0.65 + rng.nextDouble() * 0.63),
-        speed: 0.85 + rng.nextDouble() * 0.95,
-        radius: isCrystal
-            ? (4.2 + rng.nextDouble() * 4.8)
-            : (2.2 + rng.nextDouble() * 3.8),
-        swayAmp: 12.0 + rng.nextDouble() * 24.0,
-        swayFreq: 1.1 + rng.nextDouble() * 2.0,
-        phase: rng.nextDouble() * math.pi * 2,
-        alpha: 0.58 + rng.nextDouble() * 0.40,
-        isCrystal: isCrystal,
-        spinSpeed: (rng.nextBool() ? 1 : -1) * (1.2 + rng.nextDouble() * 2.4),
-      );
-    });
-  }
+  static const int _maxParticles = 180;
+  late final Ticker _ticker;
+  final List<_LiveSnowFlake> _flakes = [];
+  final math.Random _rng = math.Random();
+  Duration _lastElapsed = Duration.zero;
+  Size _lastSize = const Size(400, 840);
 
   @override
   void initState() {
     super.initState();
-    _flakes = _generateFlakes(widget.burstId);
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 8500),
-    )..addStatusListener((status) {
-        if (status == AnimationStatus.completed) {
-          widget.onFinished?.call();
-        }
-      });
-
-    if (widget.burstId > 0) {
-      _controller.forward(from: 0);
-    }
+    _ticker = createTicker(_onTick);
+    widget.controller.addListener(_onShootEvent);
   }
 
   @override
   void didUpdateWidget(covariant ChristmasSnowOverlay oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.burstId > oldWidget.burstId) {
-      _flakes = _generateFlakes(widget.burstId);
-      _controller.forward(from: 0);
-    } else if (widget.burstId == 0 && oldWidget.burstId > 0) {
-      _controller.stop();
-      _controller.reset();
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onShootEvent);
+      widget.controller.addListener(_onShootEvent);
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    widget.controller.removeListener(_onShootEvent);
+    _ticker.dispose();
     super.dispose();
+  }
+
+  void _onShootEvent() {
+    final origins = widget.controller.takePendingOrigins();
+    if (origins.isEmpty) return;
+
+    final maxW = _lastSize.width > 0 ? _lastSize.width : 400.0;
+    for (final origin in origins) {
+      for (var i = 0; i < 26; i++) {
+        final isCrystal = i % 3 != 0;
+        final spreadFactor = (i / 26.0) + (_rng.nextDouble() - 0.5) * 0.25;
+        final launchVx = -35.0 + spreadFactor * (maxW * 0.95);
+        final launchVy = -185.0 + _rng.nextDouble() * 195.0;
+
+        _flakes.add(
+          _LiveSnowFlake(
+            x: origin.dx + (_rng.nextDouble() - 0.5) * 24.0,
+            y: origin.dy + (_rng.nextDouble() - 0.5) * 14.0,
+            vx: launchVx,
+            vy: launchVy,
+            gravity: 190.0 + _rng.nextDouble() * 130.0,
+            terminalVy: 72.0 + _rng.nextDouble() * 78.0,
+            radius: isCrystal
+                ? (4.2 + _rng.nextDouble() * 4.8)
+                : (2.2 + _rng.nextDouble() * 3.6),
+            swayAmp: 18.0 + _rng.nextDouble() * 28.0,
+            swayFreq: 1.4 + _rng.nextDouble() * 2.2,
+            phase: _rng.nextDouble() * math.pi * 2,
+            alpha: 0.62 + _rng.nextDouble() * 0.36,
+            isCrystal: isCrystal,
+            angle: _rng.nextDouble() * math.pi * 2,
+            spinSpeed:
+                (_rng.nextBool() ? 1 : -1) * (1.2 + _rng.nextDouble() * 2.6),
+          ),
+        );
+      }
+    }
+
+    if (_flakes.length > _maxParticles) {
+      _flakes.removeRange(0, _flakes.length - _maxParticles);
+    }
+
+    if (!_ticker.isActive) {
+      _lastElapsed = Duration.zero;
+      _ticker.start();
+    }
+    setState(() {});
+  }
+
+  void _onTick(Duration elapsed) {
+    final dtSec = _lastElapsed == Duration.zero
+        ? (1 / 120.0)
+        : ((elapsed - _lastElapsed).inMicroseconds / 1e6).clamp(0.001, 0.05);
+    _lastElapsed = elapsed;
+
+    final maxH = _lastSize.height > 0 ? _lastSize.height : 840.0;
+    final drag = math.pow(0.24, dtSec).toDouble();
+
+    for (var i = _flakes.length - 1; i >= 0; i--) {
+      final f = _flakes[i];
+      f.age += dtSec;
+      f.vx *= drag;
+      f.vy = math.min(f.terminalVy, f.vy + f.gravity * dtSec);
+
+      final swayVx =
+          math.cos(f.age * f.swayFreq + f.phase) * f.swayAmp;
+      f.x += (f.vx + swayVx) * dtSec;
+      f.y += f.vy * dtSec;
+      f.angle += f.spinSpeed * dtSec;
+
+      if (f.y > maxH + 30 || f.age > 11.0) {
+        _flakes.removeAt(i);
+      }
+    }
+
+    if (_flakes.isEmpty) {
+      _ticker.stop();
+      _lastElapsed = Duration.zero;
+    }
+
+    if (mounted) {
+      setState(() {});
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (widget.burstId == 0 || !_controller.isAnimating) {
+    if (_flakes.isEmpty) {
       return const SizedBox.shrink();
     }
     final isLight = Theme.of(context).brightness == Brightness.light;
@@ -116,14 +190,13 @@ class _ChristmasSnowOverlayState extends State<ChristmasSnowOverlay>
 
     return IgnorePointer(
       child: RepaintBoundary(
-        child: AnimatedBuilder(
-          animation: _controller,
-          builder: (ctx, _) {
+        child: LayoutBuilder(
+          builder: (ctx, constraints) {
+            _lastSize = constraints.biggest;
             return CustomPaint(
               size: Size.infinite,
-              painter: _SnowPainter(
+              painter: _LiveSnowPainter(
                 flakes: _flakes,
-                progress: _controller.value,
                 color: snowColor,
               ),
             );
@@ -134,27 +207,18 @@ class _ChristmasSnowOverlayState extends State<ChristmasSnowOverlay>
   }
 }
 
-class _SnowPainter extends CustomPainter {
-  const _SnowPainter({
+class _LiveSnowPainter extends CustomPainter {
+  const _LiveSnowPainter({
     required this.flakes,
-    required this.progress,
     required this.color,
   });
 
-  final List<_SnowFlake> flakes;
-  final double progress;
+  final List<_LiveSnowFlake> flakes;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
-
-    double fade = 1.0;
-    if (progress < 0.03) {
-      fade = (progress / 0.03).clamp(0.0, 1.0);
-    } else if (progress > 0.78) {
-      fade = ((1.0 - progress) / 0.22).clamp(0.0, 1.0);
-    }
 
     final dotPaint = Paint()..isAntiAlias = true;
     final armPaint = Paint()
@@ -163,27 +227,22 @@ class _SnowPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     for (final f in flakes) {
-      final yNorm = f.startY + progress * f.speed * 1.45;
-      if (yNorm < -0.06 || yNorm > 1.08) continue;
+      final fadeIn = (f.age / 0.12).clamp(0.0, 1.0);
+      final fadeOut = f.age > 8.5 ? ((11.0 - f.age) / 2.5).clamp(0.0, 1.0) : 1.0;
+      final a = (f.alpha * fadeIn * fadeOut).clamp(0.0, 1.0);
+      if (a <= 0.01) continue;
 
-      final x = f.xFrac * size.width +
-          math.sin(progress * math.pi * 2 * f.swayFreq + f.phase) * f.swayAmp;
-      final y = yNorm * size.height;
-      final a = (f.alpha * fade).clamp(0.0, 1.0);
-
-      // Soft ambient glow halo
       dotPaint.color = color.withValues(alpha: a * 0.22);
-      canvas.drawCircle(Offset(x, y), f.radius * 1.55, dotPaint);
+      canvas.drawCircle(Offset(f.x, f.y), f.radius * 1.55, dotPaint);
 
       if (f.isCrystal) {
-        final angle = f.phase + progress * math.pi * 2 * f.spinSpeed;
         armPaint
           ..color = color.withValues(alpha: a)
           ..strokeWidth = (f.radius * 0.22).clamp(1.0, 1.8);
 
         canvas.save();
-        canvas.translate(x, y);
-        canvas.rotate(angle);
+        canvas.translate(f.x, f.y);
+        canvas.rotate(f.angle);
         for (var k = 0; k < 6; k++) {
           final theta = k * math.pi / 3;
           final dx = math.cos(theta);
@@ -193,20 +252,24 @@ class _SnowPainter extends CustomPainter {
             Offset(dx * f.radius, dy * f.radius),
             armPaint,
           );
-          if (f.radius >= 5.8) {
+          if (f.radius >= 5.6) {
             final bx = dx * f.radius * 0.62;
             final by = dy * f.radius * 0.62;
             final barb = f.radius * 0.28;
-            final a1 = theta + 0.55;
-            final a2 = theta - 0.55;
             canvas.drawLine(
               Offset(bx, by),
-              Offset(bx + math.cos(a1) * barb, by + math.sin(a1) * barb),
+              Offset(
+                bx + math.cos(theta + 0.55) * barb,
+                by + math.sin(theta + 0.55) * barb,
+              ),
               armPaint,
             );
             canvas.drawLine(
               Offset(bx, by),
-              Offset(bx + math.cos(a2) * barb, by + math.sin(a2) * barb),
+              Offset(
+                bx + math.cos(theta - 0.55) * barb,
+                by + math.sin(theta - 0.55) * barb,
+              ),
               armPaint,
             );
           }
@@ -216,12 +279,11 @@ class _SnowPainter extends CustomPainter {
         canvas.restore();
       } else {
         dotPaint.color = color.withValues(alpha: a);
-        canvas.drawCircle(Offset(x, y), f.radius, dotPaint);
+        canvas.drawCircle(Offset(f.x, f.y), f.radius, dotPaint);
       }
     }
   }
 
   @override
-  bool shouldRepaint(covariant _SnowPainter oldDelegate) =>
-      oldDelegate.progress != progress || oldDelegate.color != color;
+  bool shouldRepaint(covariant _LiveSnowPainter oldDelegate) => true;
 }

@@ -52,7 +52,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   List<Song> _recommended = const [];
   String? _recommendedSeedTitle;
   String? _recommendedSeedId;
-  int _snowBurstId = 0;
+  final ChristmasSnowController _snowController = ChristmasSnowController();
   double _logoScale = 1.0;
 
   static const _powerChannel = MethodChannel('octave/power');
@@ -61,13 +61,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     unawaited(HapticFeedback.heavyImpact());
     unawaited(
       _powerChannel
-          .invokeMethod<bool>('vibrateTick')
+          .invokeMethod<bool>('vibratePop')
           .catchError((_) => false),
     );
-    setState(() {
-      _logoScale = 1.18;
-      _snowBurstId++;
-    });
+    _snowController.shoot(origin: const Offset(46, 54));
+    setState(() => _logoScale = 1.18);
     Future<void>.delayed(const Duration(milliseconds: 170), () {
       if (mounted) {
         setState(() => _logoScale = 1.0);
@@ -91,6 +89,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _clockTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     _speedDialController.dispose();
+    _snowController.dispose();
     super.dispose();
   }
 
@@ -315,7 +314,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ),
         Positioned.fill(
           child: ChristmasSnowOverlay(
-            burstId: _snowBurstId,
+            controller: _snowController,
           ),
         ),
       ],
@@ -370,98 +369,110 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final sections = _feed?.sections ?? const <HomeSection>[];
     final speedDialSongs = _collectSpeedDialSongs(recent, liked, sections);
 
-    return ListView(
-      scrollCacheExtent: const ScrollCacheExtent.pixels(800),
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: ClampingScrollPhysics(),
-      ),
-      padding: const EdgeInsets.only(bottom: 112),
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-          child: Text(
-            _greetingText,
-            style: theme.textTheme.headlineSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
-            ),
-          ),
-        ),
-        if (chips.isNotEmpty)
-          SizedBox(
-            height: 44,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              scrollDirection: Axis.horizontal,
-              itemCount: chips.length + 1,
-              separatorBuilder: (c, i) => const SizedBox(width: 8),
-              itemBuilder: (c, i) {
-                if (i == 0) {
-                  return FilterChip(
-                    label: const Text('All'),
-                    selected: _selectedMoodParams == null,
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (_) {
-                      if (_selectedMoodParams != null) {
-                        _load(moodParams: null);
-                      }
-                    },
-                  );
-                }
-                final chip = chips[i - 1];
-                final selected = _selectedMoodParams == chip.params;
-                return FilterChip(
-                  label: Text(chip.title),
-                  selected: selected,
-                  visualDensity: VisualDensity.compact,
-                  onSelected: (_) {
-                    _load(moodParams: selected ? null : chip.params);
-                  },
-                );
-              },
-            ),
-          ),
-        if (_moodLoading)
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            child: LinearProgressIndicator(),
-          ),
-        const WrappedHomeCard(),
-        if (speedDialSongs.isNotEmpty && _selectedMoodParams == null)
-          RepaintBoundary(
-            child: _buildSpeedDial(context, theme, player, speedDialSongs),
-          ),
-        if (recent.isNotEmpty && _selectedMoodParams == null)
-          RepaintBoundary(
-            child: _buildRecentlyPlayed(theme, player, recent),
-          ),
-        if (_recommended.isNotEmpty && _selectedMoodParams == null)
-          RepaintBoundary(
-            child: _buildSection(
-              context,
-              theme,
-              player,
-              HomeSection(
-                title: _recommendedSeedTitle != null
-                    ? 'Similar to $_recommendedSeedTitle'
-                    : 'Recommended for you',
-                items: _recommended,
+    final itemBuilders = <WidgetBuilder>[
+      (ctx) => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: Text(
+              _greetingText,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.3,
               ),
             ),
           ),
-        if (sections.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 80),
-            child: Center(
-              child: Text('No recommendations yet. Pull to refresh.'),
+      if (chips.isNotEmpty)
+        (ctx) => SizedBox(
+              height: 44,
+              child: ListView.separated(
+                addAutomaticKeepAlives: false,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                scrollDirection: Axis.horizontal,
+                itemCount: chips.length + 1,
+                separatorBuilder: (c, i) => const SizedBox(width: 8),
+                itemBuilder: (c, i) {
+                  if (i == 0) {
+                    return FilterChip(
+                      label: const Text('All'),
+                      selected: _selectedMoodParams == null,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) {
+                        if (_selectedMoodParams != null) {
+                          _load(moodParams: null);
+                        }
+                      },
+                    );
+                  }
+                  final chip = chips[i - 1];
+                  final selected = _selectedMoodParams == chip.params;
+                  return FilterChip(
+                    label: Text(chip.title),
+                    selected: selected,
+                    visualDensity: VisualDensity.compact,
+                    onSelected: (_) {
+                      _load(moodParams: selected ? null : chip.params);
+                    },
+                  );
+                },
+              ),
             ),
-          )
-        else
-          for (final section in sections)
-            RepaintBoundary(
-              child: _buildSection(context, theme, player, section),
+      if (_moodLoading)
+        (ctx) => const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: LinearProgressIndicator(),
             ),
-        if (chips.isNotEmpty) _buildMoodsGrid(theme, chips),
+      (ctx) => const WrappedHomeCard(),
+      if (speedDialSongs.isNotEmpty && _selectedMoodParams == null)
+        (ctx) => RepaintBoundary(
+              child: _buildSpeedDial(ctx, theme, player, speedDialSongs),
+            ),
+      if (recent.isNotEmpty && _selectedMoodParams == null)
+        (ctx) => RepaintBoundary(
+              child: _buildRecentlyPlayed(theme, player, recent),
+            ),
+      if (_recommended.isNotEmpty && _selectedMoodParams == null)
+        (ctx) => RepaintBoundary(
+              child: _buildSection(
+                ctx,
+                theme,
+                player,
+                HomeSection(
+                  title: _recommendedSeedTitle != null
+                      ? 'Similar to $_recommendedSeedTitle'
+                      : 'Recommended for you',
+                  items: _recommended,
+                ),
+              ),
+            ),
+      if (sections.isEmpty)
+        (ctx) => const Padding(
+              padding: EdgeInsets.symmetric(vertical: 80),
+              child: Center(
+                child: Text('No recommendations yet. Pull to refresh.'),
+              ),
+            )
+      else
+        for (final section in sections)
+          (ctx) => RepaintBoundary(
+                child: _buildSection(ctx, theme, player, section),
+              ),
+      if (chips.isNotEmpty)
+        (ctx) => RepaintBoundary(child: _buildMoodsGrid(theme, chips)),
+    ];
+
+    return CustomScrollView(
+      scrollCacheExtent: const ScrollCacheExtent.pixels(900),
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: ClampingScrollPhysics(),
+      ),
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.only(bottom: 112),
+          sliver: SliverList.builder(
+            addAutomaticKeepAlives: false,
+            itemCount: itemBuilders.length,
+            itemBuilder: (ctx, i) => itemBuilders[i](ctx),
+          ),
+        ),
       ],
     );
   }
@@ -618,6 +629,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           SizedBox(
             height: 196,
             child: ListView.separated(
+              addAutomaticKeepAlives: false,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               scrollDirection: Axis.horizontal,
               itemCount: recent.length,
@@ -670,6 +682,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             SizedBox(
               height: maxRows * 74.0,
               child: ListView.separated(
+                addAutomaticKeepAlives: false,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 scrollDirection: Axis.horizontal,
                 itemCount: columns.length,
