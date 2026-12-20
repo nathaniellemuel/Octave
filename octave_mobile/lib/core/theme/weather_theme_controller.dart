@@ -265,7 +265,7 @@ class WeatherThemeController extends ChangeNotifier {
         '?bbox=$minLat,$minLon,$maxLat,$maxLon&format=json',
       );
       final resp = await httpClient
-          .get(uri, headers: const {'User-Agent': 'OctaveMusic/0.4.0'})
+          .get(uri, headers: const {'User-Agent': 'OctaveMusic/0.5.0'})
           .timeout(const Duration(seconds: 6));
       if (resp.statusCode != 200 || resp.body.trim().isEmpty) return null;
       final decoded = jsonDecode(resp.body);

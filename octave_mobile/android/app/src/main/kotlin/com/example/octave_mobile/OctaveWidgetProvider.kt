@@ -248,7 +248,7 @@ class OctaveWidgetProvider : AppWidgetProvider() {
                 val conn = (URL(artUrl).openConnection() as HttpURLConnection).apply {
                     connectTimeout = 5000
                     readTimeout = 5000
-                    setRequestProperty("User-Agent", "OctaveMusic/0.4.0")
+                    setRequestProperty("User-Agent", "OctaveMusic/0.5.0")
                 }
                 val raw = conn.inputStream.use { BitmapFactory.decodeStream(it) }
                 conn.disconnect()

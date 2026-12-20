@@ -37,7 +37,7 @@ class UpdateController extends ChangeNotifier {
   static const _releasesApiUrl =
       'https://api.github.com/repos/nathaniellemuel/Octave/releases/latest';
 
-  String _currentVersion = '0.4.0';
+  String _currentVersion = '0.5.0';
   List<String> _supportedAbis = const ['arm64-v8a'];
   AppReleaseInfo? _availableUpdate;
   String? _lastNotifiedVersion;
