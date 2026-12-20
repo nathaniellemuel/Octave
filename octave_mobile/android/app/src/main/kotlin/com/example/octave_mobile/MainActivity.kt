@@ -827,6 +827,41 @@ class MainActivity : AudioServiceActivity() {
                 }
             }
 
+        val widgetChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "octave/widget"
+        )
+        OctaveWidgetProvider.commandHandler = { cmd ->
+            mainHandler.post {
+                try {
+                    widgetChannel.invokeMethod("command", cmd)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        widgetChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "updateWidget" -> {
+                    val title = call.argument<String>("title") ?: ""
+                    val artist = call.argument<String>("artist") ?: ""
+                    val artUrl = call.argument<String>("artUrl") ?: ""
+                    val isPlaying = call.argument<Boolean>("isPlaying") ?: false
+                    val accentColor = (call.argument<Number>("accentColor")?.toInt())
+                        ?: 0xFF4285F4.toInt()
+                    OctaveWidgetProvider.saveAndRefresh(
+                        applicationContext,
+                        title = title,
+                        artist = artist,
+                        artUrl = artUrl,
+                        isPlaying = isPlaying,
+                        accentColor = accentColor
+                    )
+                    result.success(true)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         val ytdlpChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "octave/ytdlp"
@@ -953,6 +988,7 @@ class MainActivity : AudioServiceActivity() {
     }
 
     override fun onDestroy() {
+        OctaveWidgetProvider.commandHandler = null
         try {
             equalizer?.release()
             bassBoost?.release()

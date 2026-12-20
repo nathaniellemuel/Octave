@@ -11,6 +11,7 @@ import 'core/library/liked_songs_controller.dart';
 import 'core/library/playlists_controller.dart';
 import 'core/player/audio_handler.dart';
 import 'core/player/equalizer_controller.dart';
+import 'core/player/home_widget_bridge.dart';
 import 'core/player/player_controller.dart';
 import 'core/search/search_history_controller.dart';
 import 'core/settings/settings_controller.dart';
@@ -41,6 +42,7 @@ Future<void> main() async {
   final searchHistory = SearchHistoryController();
   await searchHistory.load();
   final artworkColor = ArtworkColorController(player);
+  HomeWidgetBridge(player, artworkColor);
   final weatherTheme = WeatherThemeController();
   await weatherTheme.load();
   if (settings.weatherTheme) {

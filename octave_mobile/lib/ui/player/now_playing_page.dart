@@ -8,11 +8,13 @@ import '../../core/lyrics/lyrics_service.dart';
 import '../../core/models/music_models.dart';
 import '../../core/player/player_controller.dart';
 import '../../core/settings/settings_controller.dart';
+import '../../core/theme/weather_theme_controller.dart';
 import '../share/share_studio_page.dart';
 import '../widgets/download_action.dart';
 import '../widgets/player_seek_bar.dart';
 import '../widgets/playlist_sheets.dart';
 import '../widgets/song_artwork.dart';
+import '../widgets/weather_ambience_overlay.dart';
 import 'queue_sheet.dart';
 
 class NowPlayingPage extends StatefulWidget {
@@ -148,6 +150,13 @@ class _NowPlayingPageState extends State<NowPlayingPage>
     final player = context.watch<PlayerController>();
     final downloads = context.watch<DownloadManager>();
     final likedSongs = context.watch<LikedSongsController>();
+    final weatherAmbience = context.select<SettingsController, bool>(
+          (s) => s.weatherTheme,
+        )
+        ? context.select<WeatherThemeController, WeatherAmbience>(
+            (w) => w.info?.ambience ?? WeatherAmbience.none,
+          )
+        : WeatherAmbience.none;
     final song = player.current;
 
     if (song == null) {
@@ -188,7 +197,12 @@ class _NowPlayingPageState extends State<NowPlayingPage>
             theme.colorScheme.primaryContainer.withValues(alpha: 0.28),
             theme.colorScheme.surface,
           ),
-          child: Scaffold(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: WeatherAmbienceOverlay(ambience: weatherAmbience),
+              ),
+              Scaffold(
             backgroundColor: Colors.transparent,
             appBar: AppBar(
               backgroundColor: Colors.transparent,
@@ -571,6 +585,8 @@ class _NowPlayingPageState extends State<NowPlayingPage>
         ),
       ),
       ),
+            ],
+          ),
     ),
     ),
     );

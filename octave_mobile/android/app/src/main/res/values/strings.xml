@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="octave_widget_name">Octave Player</string>
+    <string name="octave_widget_description">Control Octave playback and see what\'s playing from your home screen.</string>
+</resources>

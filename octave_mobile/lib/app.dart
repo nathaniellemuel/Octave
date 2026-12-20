@@ -7,7 +7,6 @@ import 'core/theme/artwork_color_controller.dart';
 import 'core/theme/weather_theme_controller.dart';
 import 'theme/app_theme.dart';
 import 'ui/shell.dart';
-import 'ui/widgets/weather_ambience_overlay.dart';
 
 class OctaveApp extends StatelessWidget {
   const OctaveApp({super.key});
@@ -21,11 +20,6 @@ class OctaveApp extends StatelessWidget {
     final weatherSeed = context.select<WeatherThemeController, Color?>(
       (w) => w.activeSeedColor,
     );
-    final weatherAmbience = settings.weatherTheme
-        ? context.select<WeatherThemeController, WeatherAmbience>(
-            (w) => w.info?.ambience ?? WeatherAmbience.none,
-          )
-        : WeatherAmbience.none;
 
     return DynamicColorBuilder(
       builder: (lightDynamic, darkDynamic) {
@@ -73,9 +67,6 @@ class OctaveApp extends StatelessWidget {
                   ),
                 ),
                 if (child != null) Positioned.fill(child: child),
-                Positioned.fill(
-                  child: WeatherAmbienceOverlay(ambience: weatherAmbience),
-                ),
               ],
             );
           },

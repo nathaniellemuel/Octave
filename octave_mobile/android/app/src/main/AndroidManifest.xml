@@ -58,6 +58,21 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".OctaveWidgetProvider"
+            android:exported="true"
+            android:label="@string/octave_widget_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="com.octave.music.WIDGET_PREV" />
+                <action android:name="com.octave.music.WIDGET_PLAY_PAUSE" />
+                <action android:name="com.octave.music.WIDGET_NEXT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/octave_widget_info" />
+        </receiver>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.octave.fileprovider"

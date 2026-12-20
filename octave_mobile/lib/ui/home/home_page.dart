@@ -10,7 +10,9 @@ import '../../core/innertube/music_repository.dart';
 import '../../core/library/liked_songs_controller.dart';
 import '../../core/models/music_models.dart';
 import '../../core/player/player_controller.dart';
+import '../../core/settings/settings_controller.dart';
 import '../../core/stats/listening_stats_controller.dart';
+import '../../core/theme/weather_theme_controller.dart';
 import '../collection/collection_page.dart';
 import '../history/history_page.dart';
 import '../settings/settings_page.dart';
@@ -18,6 +20,7 @@ import '../widgets/christmas_snow_overlay.dart';
 import '../widgets/expressive_refresh_indicator.dart';
 import '../widgets/octave_logo.dart';
 import '../widgets/song_tile.dart';
+import '../widgets/weather_ambience_overlay.dart';
 import '../wrapped/wrapped_home_card.dart';
 
 String greetingForHour(int hour) {
@@ -225,6 +228,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final engineError = context.select<YouTubeEngine, String?>((e) => e.error);
+    final weatherAmbience = context.select<SettingsController, bool>(
+          (s) => s.weatherTheme,
+        )
+        ? context.select<WeatherThemeController, WeatherAmbience>(
+            (w) => w.info?.ambience ?? WeatherAmbience.none,
+          )
+        : WeatherAmbience.none;
     final player = context.read<PlayerController>();
 
     return Stack(
@@ -278,38 +288,45 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               ),
             ],
           ),
-          body: Column(
+          body: Stack(
             children: [
-              if (engineError != null)
-                MaterialBanner(
-                  content: Text(engineError),
-                  leading: Icon(
-                    Icons.cloud_off_rounded,
-                    color: theme.colorScheme.error,
-                  ),
-                  actions: [
-                    TextButton(
-                      onPressed: () async {
-                        await context.read<YouTubeEngine>().reload();
-                        await _load(
-                          forceRefresh: true,
-                          moodParams: _selectedMoodParams,
-                        );
-                      },
-                      child: const Text('Retry'),
+              Positioned.fill(
+                child: WeatherAmbienceOverlay(ambience: weatherAmbience),
+              ),
+              Column(
+                children: [
+                  if (engineError != null)
+                    MaterialBanner(
+                      content: Text(engineError),
+                      leading: Icon(
+                        Icons.cloud_off_rounded,
+                        color: theme.colorScheme.error,
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () async {
+                            await context.read<YouTubeEngine>().reload();
+                            await _load(
+                              forceRefresh: true,
+                              moodParams: _selectedMoodParams,
+                            );
+                          },
+                          child: const Text('Retry'),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              Expanded(
-                child: ExpressiveRefreshIndicator(
-                  onRefresh: () => _load(
-                    forceRefresh: true,
-                    moodParams: _selectedMoodParams,
+                  Expanded(
+                    child: ExpressiveRefreshIndicator(
+                      onRefresh: () => _load(
+                        forceRefresh: true,
+                        moodParams: _selectedMoodParams,
+                      ),
+                      child: Builder(
+                        builder: (ctx) => _buildBody(ctx, theme, player),
+                      ),
+                    ),
                   ),
-                  child: Builder(
-                    builder: (ctx) => _buildBody(ctx, theme, player),
-                  ),
-                ),
+                ],
               ),
             ],
           ),

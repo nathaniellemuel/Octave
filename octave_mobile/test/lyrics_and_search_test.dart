@@ -457,10 +457,18 @@ void main() {
       expect(
         WeatherThemeController.resolveEffectiveWmoCode(
           rawCode: 61,
-          precipitationMm: 0.8,
+          precipitationMm: 0.9,
           cloudCover: 90,
         ),
         61,
+      );
+      expect(
+        WeatherThemeController.resolveEffectiveWmoCode(
+          rawCode: 95,
+          precipitationMm: 0.5,
+          cloudCover: 67,
+        ),
+        2,
       );
       expect(
         WeatherThemeController.resolveEffectiveWmoCode(
@@ -469,6 +477,75 @@ void main() {
           cloudCover: 100,
         ),
         65,
+      );
+
+      // Ground-station METAR mapping (e.g. Kelapa Gading -> WIHH SCT dry)
+      expect(
+        WeatherThemeController.mapMetarToWmoCode(wxString: null, cover: 'SCT'),
+        2,
+      );
+      expect(
+        WeatherThemeController.mapMetarToWmoCode(wxString: '', cover: 'CLR'),
+        0,
+      );
+      expect(
+        WeatherThemeController.mapMetarToWmoCode(wxString: null, cover: 'OVC'),
+        3,
+      );
+      expect(
+        WeatherThemeController.mapMetarToWmoCode(wxString: '-RA', cover: 'BKN'),
+        53,
+      );
+      expect(
+        WeatherThemeController.mapMetarToWmoCode(wxString: '+RA', cover: 'OVC'),
+        65,
+      );
+      expect(
+        WeatherThemeController.mapMetarToWmoCode(wxString: 'TSRA', cover: 'OVC'),
+        95,
+      );
+
+      final refNow = DateTime.utc(2026, 12, 20, 6, 30);
+      final picked = WeatherThemeController.pickNearestFreshMetar(
+        [
+          {
+            'icaoId': 'WIII',
+            'lat': -6.125,
+            'lon': 106.659,
+            'obsTime': refNow.millisecondsSinceEpoch ~/ 1000 - 1800,
+            'cover': 'SCT',
+          },
+          {
+            'icaoId': 'WIHH',
+            'lat': -6.267,
+            'lon': 106.891,
+            'obsTime': refNow.millisecondsSinceEpoch ~/ 1000 - 1800,
+            'cover': 'SCT',
+          },
+          {
+            'icaoId': 'STALE',
+            'lat': -6.158,
+            'lon': 106.905,
+            'obsTime': refNow.millisecondsSinceEpoch ~/ 1000 - 20000,
+            'cover': 'OVC',
+          },
+        ],
+        -6.158,
+        106.905,
+        now: refNow,
+      );
+      expect(picked?['icaoId'], 'WIHH');
+      expect(
+        WeatherThemeController.estimateIsDay(-6.158, 106.905, refNow),
+        isTrue,
+      );
+      expect(
+        WeatherThemeController.estimateIsDay(
+          -6.158,
+          106.905,
+          DateTime.utc(2026, 12, 20, 16, 0),
+        ),
+        isFalse,
       );
 
       final now = DateTime.now();
