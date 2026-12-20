@@ -18,7 +18,7 @@ class _RainDrop {
   const _RainDrop({
     required this.xFrac,
     required this.yPhase,
-    required this.speed,
+    required this.cycles,
     required this.length,
     required this.alpha,
     required this.strokeWidth,
@@ -26,19 +26,19 @@ class _RainDrop {
 
   final double xFrac;
   final double yPhase;
-  final double speed;
+  final int cycles;
   final double length;
   final double alpha;
   final double strokeWidth;
 }
 
-class _CloudWisp {
-  const _CloudWisp({
+class _CloudBank {
+  const _CloudBank({
     required this.xPhase,
     required this.yFrac,
     required this.widthFrac,
     required this.height,
-    required this.speed,
+    required this.cycles,
     required this.alpha,
   });
 
@@ -46,7 +46,7 @@ class _CloudWisp {
   final double yFrac;
   final double widthFrac;
   final double height;
-  final double speed;
+  final int cycles;
   final double alpha;
 }
 
@@ -56,21 +56,21 @@ class _StarDot {
     required this.yFrac,
     required this.radius,
     required this.phase,
-    required this.twinkleSpeed,
+    required this.twinkleCycles,
   });
 
   final double xFrac;
   final double yFrac;
   final double radius;
   final double phase;
-  final double twinkleSpeed;
+  final int twinkleCycles;
 }
 
 class _SnowDot {
   const _SnowDot({
     required this.xFrac,
     required this.yPhase,
-    required this.speed,
+    required this.cycles,
     required this.radius,
     required this.swayAmp,
     required this.swayPhase,
@@ -79,7 +79,7 @@ class _SnowDot {
 
   final double xFrac;
   final double yPhase;
-  final double speed;
+  final int cycles;
   final double radius;
   final double swayAmp;
   final double swayPhase;
@@ -91,7 +91,7 @@ class _WeatherAmbienceOverlayState extends State<WeatherAmbienceOverlay>
   late final AnimationController _controller;
   late final List<_RainDrop> _lightDrops;
   late final List<_RainDrop> _heavyDrops;
-  late final List<_CloudWisp> _clouds;
+  late final List<_CloudBank> _clouds;
   late final List<_StarDot> _stars;
   late final List<_SnowDot> _snow;
 
@@ -104,7 +104,7 @@ class _WeatherAmbienceOverlayState extends State<WeatherAmbienceOverlay>
       return _RainDrop(
         xFrac: rng.nextDouble(),
         yPhase: rng.nextDouble(),
-        speed: 4.5 + rng.nextDouble() * 3.0,
+        cycles: 12 + rng.nextInt(6),
         length: 13.0 + rng.nextDouble() * 12.0,
         alpha: 0.08 + rng.nextDouble() * 0.07,
         strokeWidth: 1.0 + rng.nextDouble() * 0.4,
@@ -115,7 +115,7 @@ class _WeatherAmbienceOverlayState extends State<WeatherAmbienceOverlay>
       return _RainDrop(
         xFrac: rng.nextDouble(),
         yPhase: rng.nextDouble(),
-        speed: 8.5 + rng.nextDouble() * 5.0,
+        cycles: 22 + rng.nextInt(10),
         length: 20.0 + rng.nextDouble() * 18.0,
         alpha: 0.13 + rng.nextDouble() * 0.11,
         strokeWidth: 1.2 + rng.nextDouble() * 0.65,
@@ -123,45 +123,37 @@ class _WeatherAmbienceOverlayState extends State<WeatherAmbienceOverlay>
     });
 
     _clouds = const [
-      _CloudWisp(
-        xPhase: 0.08,
-        yFrac: 0.09,
-        widthFrac: 0.54,
-        height: 44,
-        speed: 1.0,
-        alpha: 0.08,
+      _CloudBank(
+        xPhase: 0.05,
+        yFrac: 0.07,
+        widthFrac: 0.78,
+        height: 92,
+        cycles: 1,
+        alpha: 0.11,
       ),
-      _CloudWisp(
-        xPhase: 0.56,
-        yFrac: 0.16,
-        widthFrac: 0.46,
-        height: 36,
-        speed: 0.72,
-        alpha: 0.065,
+      _CloudBank(
+        xPhase: 0.42,
+        yFrac: 0.15,
+        widthFrac: 0.68,
+        height: 78,
+        cycles: 1,
+        alpha: 0.09,
       ),
-      _CloudWisp(
-        xPhase: 0.30,
-        yFrac: 0.25,
-        widthFrac: 0.60,
-        height: 46,
-        speed: 0.55,
-        alpha: 0.055,
+      _CloudBank(
+        xPhase: 0.76,
+        yFrac: 0.23,
+        widthFrac: 0.84,
+        height: 96,
+        cycles: 1,
+        alpha: 0.075,
       ),
-      _CloudWisp(
-        xPhase: 0.80,
-        yFrac: 0.34,
-        widthFrac: 0.42,
-        height: 32,
-        speed: 0.85,
-        alpha: 0.05,
-      ),
-      _CloudWisp(
-        xPhase: 0.14,
-        yFrac: 0.43,
-        widthFrac: 0.50,
-        height: 36,
-        speed: 0.62,
-        alpha: 0.045,
+      _CloudBank(
+        xPhase: 0.22,
+        yFrac: 0.33,
+        widthFrac: 0.64,
+        height: 72,
+        cycles: 2,
+        alpha: 0.06,
       ),
     ];
 
@@ -171,7 +163,7 @@ class _WeatherAmbienceOverlayState extends State<WeatherAmbienceOverlay>
         yFrac: 0.04 + rng.nextDouble() * 0.38,
         radius: 1.1 + rng.nextDouble() * 1.3,
         phase: rng.nextDouble() * math.pi * 2,
-        twinkleSpeed: 1.0 + rng.nextInt(3).toDouble(),
+        twinkleCycles: 3 + rng.nextInt(5),
       );
     });
 
@@ -179,7 +171,7 @@ class _WeatherAmbienceOverlayState extends State<WeatherAmbienceOverlay>
       return _SnowDot(
         xFrac: rng.nextDouble(),
         yPhase: rng.nextDouble(),
-        speed: 1.0 + rng.nextDouble() * 1.2,
+        cycles: 2 + rng.nextInt(3),
         radius: 1.8 + rng.nextDouble() * 2.2,
         swayAmp: 8.0 + rng.nextDouble() * 14.0,
         swayPhase: rng.nextDouble() * math.pi * 2,
@@ -189,7 +181,7 @@ class _WeatherAmbienceOverlayState extends State<WeatherAmbienceOverlay>
 
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 12),
+      duration: const Duration(seconds: 36),
     );
     if (widget.ambience != WeatherAmbience.none) {
       _controller.repeat();
@@ -265,7 +257,7 @@ class _WeatherAmbiencePainter extends CustomPainter {
   final bool isDark;
   final List<_RainDrop> lightDrops;
   final List<_RainDrop> heavyDrops;
-  final List<_CloudWisp> clouds;
+  final List<_CloudBank> clouds;
   final List<_StarDot> stars;
   final List<_SnowDot> snow;
 
@@ -294,9 +286,9 @@ class _WeatherAmbiencePainter extends CustomPainter {
   }
 
   void _paintSunny(Canvas canvas, Size size) {
-    final pulse = 0.5 + 0.5 * math.sin(progress * math.pi * 2);
+    final pulse = 0.5 + 0.5 * math.sin(progress * math.pi * 6);
     final center = Offset(size.width * 0.88, size.height * 0.08);
-    final radius = size.width * (0.62 + 0.06 * pulse);
+    final radius = size.width * (0.62 + 0.05 * pulse);
     const sunColor = Color(0xFFFFC145);
 
     final glowPaint = Paint()
@@ -310,15 +302,15 @@ class _WeatherAmbiencePainter extends CustomPainter {
       ).createShader(Rect.fromCircle(center: center, radius: radius));
     canvas.drawCircle(center, radius, glowPaint);
 
-    // Subtle slow-breathing sunbeams radiating from top-right
     final rayPaint = Paint()
       ..style = PaintingStyle.fill
-      ..color = sunColor.withValues(alpha: (isDark ? 0.035 : 0.05) + 0.015 * pulse);
+      ..color =
+          sunColor.withValues(alpha: (isDark ? 0.035 : 0.05) + 0.015 * pulse);
     const rayCount = 5;
     for (var i = 0; i < rayCount; i++) {
       final baseAngle =
           math.pi * 0.58 + (i / (rayCount - 1)) * (math.pi * 0.36);
-      final drift = math.sin(progress * math.pi * 2 + i) * 0.03;
+      final drift = math.sin(progress * math.pi * 6 + i) * 0.03;
       final a1 = baseAngle + drift - 0.035;
       final a2 = baseAngle + drift + 0.035;
       final len = size.width * (0.72 + (i % 2) * 0.14);
@@ -352,7 +344,7 @@ class _WeatherAmbiencePainter extends CustomPainter {
               (0.5 +
                   0.5 *
                       math.sin(
-                        progress * math.pi * 2 * s.twinkleSpeed + s.phase,
+                        progress * math.pi * 2 * s.twinkleCycles + s.phase,
                       ));
       starPaint.color =
           starBaseColor.withValues(alpha: (isDark ? 0.24 : 0.16) * twinkle);
@@ -365,35 +357,59 @@ class _WeatherAmbiencePainter extends CustomPainter {
   }
 
   void _paintCloudy(Canvas canvas, Size size) {
-    final cloudBase = isDark ? const Color(0xFFCFD8DC) : const Color(0xFF90A4AE);
-    final paint = Paint()..style = PaintingStyle.fill;
+    final cloudBase = isDark ? const Color(0xFFDCE4EA) : const Color(0xFF90A4AE);
+
+    // Gentle overcast atmospheric mist wash at the top
+    final topWash = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          cloudBase.withValues(alpha: isDark ? 0.07 : 0.09),
+          cloudBase.withValues(alpha: 0.0),
+        ],
+      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height * 0.34));
+    canvas.drawRect(Rect.fromLTWH(0, 0, size.width, size.height * 0.34), topWash);
+
+    // Soft feathered radial-gradient cloud banks (zero hard edges, seamless wrap)
+    const puffOffsets = <({double dx, double dy, double rx, double ry, double w})>[
+      (dx: 0.22, dy: 0.56, rx: 0.26, ry: 0.44, w: 0.72),
+      (dx: 0.44, dy: 0.42, rx: 0.30, ry: 0.52, w: 1.00),
+      (dx: 0.66, dy: 0.50, rx: 0.28, ry: 0.46, w: 0.86),
+      (dx: 0.82, dy: 0.58, rx: 0.22, ry: 0.38, w: 0.62),
+    ];
 
     for (final c in clouds) {
       final w = c.widthFrac * size.width;
-      final totalSpan = size.width + w * 1.4;
-      final rawX = ((c.xPhase + progress * c.speed) % 1.0) * totalSpan - w * 0.7;
-      final y = c.yFrac * size.height;
-      final baseAlpha = c.alpha * (isDark ? 1.0 : 1.15);
+      final totalSpan = size.width + w * 2.0;
+      final t = (c.xPhase + progress * c.cycles) % 1.0;
+      final leftX = t * totalSpan - w;
+      final topY = c.yFrac * size.height;
+      final baseAlpha = c.alpha * (isDark ? 1.0 : 1.2);
 
-      // Soft multi-layered translucent cloud puffs (no heavy per-frame blur)
-      paint.color = cloudBase.withValues(alpha: baseAlpha * 0.55);
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(rawX, y, w, c.height),
-          Radius.circular(c.height * 0.5),
-        ),
-        paint,
-      );
+      for (final p in puffOffsets) {
+        final cx = leftX + w * p.dx;
+        final cy = topY + c.height * p.dy;
+        final rx = w * p.rx;
+        final ry = c.height * p.ry;
+        if (cx + rx < 0 || cx - rx > size.width) continue;
 
-      paint.color = cloudBase.withValues(alpha: baseAlpha * 0.75);
-      canvas.drawOval(
-        Rect.fromLTWH(rawX + w * 0.12, y - c.height * 0.36, w * 0.44, c.height * 0.95),
-        paint,
-      );
-      canvas.drawOval(
-        Rect.fromLTWH(rawX + w * 0.42, y - c.height * 0.24, w * 0.40, c.height * 0.85),
-        paint,
-      );
+        final a = baseAlpha * p.w;
+        canvas.save();
+        canvas.translate(cx, cy);
+        canvas.scale(1.0, ry / rx);
+        final puffPaint = Paint()
+          ..shader = RadialGradient(
+            colors: [
+              cloudBase.withValues(alpha: a),
+              cloudBase.withValues(alpha: a * 0.42),
+              cloudBase.withValues(alpha: 0.0),
+            ],
+            stops: const [0.0, 0.52, 1.0],
+          ).createShader(Rect.fromCircle(center: Offset.zero, radius: rx));
+        canvas.drawCircle(Offset.zero, rx, puffPaint);
+        canvas.restore();
+      }
     }
   }
 
@@ -426,7 +442,7 @@ class _WeatherAmbiencePainter extends CustomPainter {
       ..isAntiAlias = true;
 
     for (final d in drops) {
-      final t = (d.yPhase + progress * d.speed) % 1.0;
+      final t = (d.yPhase + progress * d.cycles) % 1.0;
       final y = t * (size.height + 50) - 25;
       final x = (d.xFrac * size.width + t * slantX * 14) % (size.width + 40);
       paint
@@ -441,13 +457,12 @@ class _WeatherAmbiencePainter extends CustomPainter {
   }
 
   void _paintLightning(Canvas canvas, Size size) {
-    // Occasional very soft upper-sky pulse (brief, non-strobing)
     double flash = 0.0;
-    if (progress > 0.42 && progress < 0.445) {
-      final local = (progress - 0.42) / 0.025;
-      flash = math.sin(local * math.pi) * 0.065;
-    } else if (progress > 0.88 && progress < 0.90) {
-      final local = (progress - 0.88) / 0.02;
+    if (progress > 0.24 && progress < 0.25) {
+      final local = (progress - 0.24) / 0.01;
+      flash = math.sin(local * math.pi) * 0.06;
+    } else if (progress > 0.72 && progress < 0.728) {
+      final local = (progress - 0.72) / 0.008;
       flash = math.sin(local * math.pi) * 0.05;
     }
     if (flash <= 0.001) return;
@@ -470,10 +485,10 @@ class _WeatherAmbiencePainter extends CustomPainter {
     final snowColor = isDark ? Colors.white : const Color(0xFF90CAF9);
     final paint = Paint()..style = PaintingStyle.fill;
     for (final s in snow) {
-      final t = (s.yPhase + progress * s.speed) % 1.0;
+      final t = (s.yPhase + progress * s.cycles) % 1.0;
       final y = t * (size.height + 24) - 12;
       final x = s.xFrac * size.width +
-          math.sin(progress * math.pi * 2 * 2 + s.swayPhase) * s.swayAmp;
+          math.sin(progress * math.pi * 2 * 6 + s.swayPhase) * s.swayAmp;
       paint.color = snowColor.withValues(alpha: s.alpha);
       canvas.drawCircle(Offset(x, y), s.radius, paint);
     }

@@ -126,10 +126,6 @@ class OctaveWidgetProvider : AppWidgetProvider() {
             val hasTrack = title.isNotEmpty()
 
             views.setTextViewText(
-                R.id.widget_badge,
-                if (hasTrack) (if (isPlaying) "OCTAVE • PLAYING" else "OCTAVE • PAUSED") else "OCTAVE"
-            )
-            views.setTextViewText(
                 R.id.widget_title,
                 if (hasTrack) title else "Not playing"
             )
@@ -189,34 +185,33 @@ class OctaveWidgetProvider : AppWidgetProvider() {
 
         private fun renderAmbientBackdrop(accentColor: Int, hasTrack: Boolean): Bitmap {
             val w = 320
-            val h = 140
+            val h = 160
             val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(bmp)
-            val radius = 34f
 
-            val baseDark = Color.parseColor("#16161D")
-            val tintTopLeft = if (hasTrack) blendColor(accentColor, baseDark, 0.34f) else Color.parseColor("#21212B")
-            val tintBottomRight = if (hasTrack) blendColor(accentColor, Color.parseColor("#101016"), 0.14f) else Color.parseColor("#13131A")
+            val tintTop = if (hasTrack) {
+                blendColor(accentColor, Color.parseColor("#2A2A32"), 0.42f)
+            } else {
+                Color.parseColor("#2A2A34")
+            }
+            val tintBottom = if (hasTrack) {
+                blendColor(accentColor, Color.parseColor("#181820"), 0.28f)
+            } else {
+                Color.parseColor("#1A1A22")
+            }
 
             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 shader = LinearGradient(
                     0f,
                     0f,
-                    w.toFloat(),
+                    0f,
                     h.toFloat(),
-                    tintTopLeft,
-                    tintBottomRight,
+                    tintTop,
+                    tintBottom,
                     Shader.TileMode.CLAMP
                 )
             }
-            canvas.drawRoundRect(RectF(0f, 0f, w.toFloat(), h.toFloat()), radius, radius, paint)
-
-            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 2f
-                color = Color.argb(42, 255, 255, 255)
-            }
-            canvas.drawRoundRect(RectF(1f, 1f, w - 1f, h - 1f), radius, radius, strokePaint)
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), paint)
             return bmp
         }
 

@@ -65,6 +65,39 @@ class CapturedAudioStream {
   bool get isFresh =>
       DateTime.now().difference(capturedAt) < const Duration(hours: 2);
 
+  String formatBadge({Duration? durationFallback}) {
+    final uri = Uri.tryParse(cleanUrl);
+    final itag = uri?.queryParameters['itag'] ?? '';
+    final durParam = double.tryParse(uri?.queryParameters['dur'] ?? '');
+    final durSec = (durParam != null && durParam > 5)
+        ? durParam
+        : ((durationFallback?.inSeconds ?? 0) > 5
+            ? durationFallback!.inSeconds.toDouble()
+            : 0.0);
+
+    final isOpus = mimeType.toLowerCase().contains('webm') ||
+        mimeType.toLowerCase().contains('opus') ||
+        itag == '251' ||
+        itag == '250' ||
+        itag == '249';
+    final codec = isOpus ? 'OPUS' : 'AAC';
+
+    int kbps;
+    if (contentLength > 0 && durSec > 5) {
+      kbps = ((contentLength * 8) / (durSec * 1000)).round().clamp(32, 512);
+    } else {
+      kbps = switch (itag) {
+        '141' => 256,
+        '251' => 128,
+        '140' => 128,
+        '250' => 70,
+        '249' => 50,
+        _ => 128,
+      };
+    }
+    return '$codec • $kbps KBPS';
+  }
+
   static CapturedAudioStream? fromRawUrl({
     required String videoId,
     required String rawUrl,

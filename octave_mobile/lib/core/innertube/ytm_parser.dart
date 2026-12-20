@@ -596,4 +596,66 @@ class YtmParser {
     }
     return null;
   }
+
+  static TrackMeta? parseTrackMeta(
+    String targetVideoId,
+    Map<String, dynamic> nextJson,
+  ) {
+    final candidates = <Map<String, dynamic>>[];
+    for (final w in findAll(nextJson, 'playlistPanelVideoWrapperRenderer')) {
+      final primary = dig(w, ['primaryRenderer', 'playlistPanelVideoRenderer']);
+      if (primary is Map) {
+        candidates.add(Map<String, dynamic>.from(primary));
+      }
+    }
+    candidates.addAll(findAll(nextJson, 'playlistPanelVideoRenderer'));
+
+    Map<String, dynamic>? matched;
+    for (final r in candidates) {
+      if (r['videoId'] == targetVideoId) {
+        matched = r;
+        break;
+      }
+    }
+    matched ??= candidates.isNotEmpty ? candidates.first : null;
+    if (matched == null) return null;
+
+    String? album;
+    String? year;
+    final bylineRuns = dig(matched, ['longBylineText', 'runs']);
+    if (bylineRuns is List) {
+      final yearRe = RegExp(r'^(19|20)\d{2}$');
+      for (final run in bylineRuns) {
+        if (run is! Map) continue;
+        final text = (run['text'] as String? ?? '').trim();
+        if (text.isEmpty || text == '•' || text == '&' || text == ',') continue;
+        final browseId = dig(run, [
+          'navigationEndpoint',
+          'browseEndpoint',
+          'browseId',
+        ]) as String?;
+        if (browseId != null && browseId.startsWith('MPRE')) {
+          album = text;
+        } else if (yearRe.hasMatch(text)) {
+          year = text;
+        }
+      }
+    }
+    final lengthText = _joinRuns(dig(matched, ['lengthText', 'runs']));
+    final duration = parseDuration(lengthText);
+    if (album == null && year == null && duration == null) return null;
+    return TrackMeta(album: album, year: year, duration: duration);
+  }
+}
+
+class TrackMeta {
+  const TrackMeta({
+    this.album,
+    this.year,
+    this.duration,
+  });
+
+  final String? album;
+  final String? year;
+  final Duration? duration;
 }

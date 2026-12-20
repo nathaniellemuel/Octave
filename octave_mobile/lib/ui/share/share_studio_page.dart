@@ -6,8 +6,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import '../../core/engine/youtube_engine.dart';
+import '../../core/innertube/music_repository.dart';
 import '../../core/lyrics/lyrics_service.dart';
 import '../../core/models/music_models.dart';
+import '../../core/player/player_controller.dart';
 import '../../core/theme/artwork_color_controller.dart';
 import '../widgets/octave_logo.dart';
 import '../widgets/song_artwork.dart';
@@ -245,14 +248,22 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
   late List<String> _selectedLyrics;
   List<Color> _swatches = ArtworkColorController.defaultSwatches;
   int _colorIndex = 0;
-  _CardStyle _cardStyle = _CardStyle.solid;
+  _CardStyle _lyricStyle = _CardStyle.solid;
+  _CardStyle _songStyle = _CardStyle.blurredArt;
   _FontStyle _fontStyle = _FontStyle.boldSans;
   TextAlign _textAlign = TextAlign.left;
-  bool _songBlurBackdrop = true;
   bool _busy = false;
   String? _toastMessage;
   bool _toastError = false;
   Timer? _toastTimer;
+
+  String? _metaAlbum;
+  String? _metaYear;
+  Duration? _metaDuration;
+  String _metaFormat = 'OPUS • 128 KBPS';
+
+  _CardStyle get _activeStyle =>
+      _mode == ShareCardMode.lyrics ? _lyricStyle : _songStyle;
 
   @override
   void dispose() {
@@ -290,7 +301,87 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
     _mode = widget.initialMode == ShareCardMode.lyrics && _hasLyrics
         ? ShareCardMode.lyrics
         : ShareCardMode.song;
+    _metaAlbum = widget.song.album;
+    _metaDuration = widget.song.duration;
     unawaited(_loadPalette());
+    unawaited(_loadTrackMeta());
+  }
+
+  String _formatDurationLabel(Duration? d) {
+    if (d == null || d <= Duration.zero) return '';
+    final hours = d.inHours;
+    final mins = d.inMinutes.remainder(60);
+    final secs = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+    if (hours > 0) return '$hours:${mins.toString().padLeft(2, '0')}:$secs';
+    return '$mins:$secs';
+  }
+
+  String _resolveFormatBadge(Duration? dur) {
+    final song = widget.song;
+    if (song.isLocal && song.localFilePath != null) {
+      final path = song.localFilePath!;
+      final ext = path.split('.').last.toUpperCase();
+      final codec = ext == 'WEBM' ? 'OPUS' : (ext == 'M4A' ? 'AAC' : ext);
+      try {
+        final len = File(path).lengthSync();
+        final sec = dur?.inSeconds ?? 0;
+        if (len > 0 && sec > 5) {
+          final kbps = ((len * 8) / (sec * 1000)).round().clamp(32, 512);
+          return '$codec • $kbps KBPS';
+        }
+      } catch (_) {}
+      return codec;
+    }
+    try {
+      final engine = context.read<YouTubeEngine>();
+      final stream = engine.getCapturedStream(song.videoId);
+      if (stream != null) {
+        return stream.formatBadge(durationFallback: dur);
+      }
+    } catch (_) {}
+    return 'OPUS • 128 KBPS';
+  }
+
+  Future<void> _loadTrackMeta() async {
+    Duration? effectiveDur = _metaDuration;
+    try {
+      final player = context.read<PlayerController>();
+      if (player.current?.videoId == widget.song.videoId &&
+          player.duration > Duration.zero) {
+        effectiveDur = player.duration;
+      }
+    } catch (_) {}
+
+    final initialFmt = _resolveFormatBadge(effectiveDur);
+    if (mounted) {
+      setState(() {
+        _metaDuration = effectiveDur;
+        _metaFormat = initialFmt;
+      });
+    }
+
+    if (widget.song.videoId.isEmpty || widget.song.isLocal) return;
+    try {
+      final repo = context.read<MusicRepository>();
+      final meta = await repo.trackMeta(widget.song.videoId);
+      if (!mounted || meta == null) return;
+      final nextDur = effectiveDur ?? meta.duration;
+      final nextFmt = _resolveFormatBadge(nextDur);
+      setState(() {
+        if ((_metaAlbum == null || _metaAlbum!.trim().isEmpty) &&
+            meta.album != null &&
+            meta.album!.trim().isNotEmpty) {
+          _metaAlbum = meta.album;
+        }
+        if (meta.year != null && meta.year!.isNotEmpty) {
+          _metaYear = meta.year;
+        }
+        if (nextDur != null && nextDur > Duration.zero) {
+          _metaDuration = nextDur;
+        }
+        _metaFormat = nextFmt;
+      });
+    } catch (_) {}
   }
 
   Future<void> _loadPalette() async {
@@ -359,20 +450,26 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
           lyrics: _selectedLyrics,
           swatches: _swatches,
           initialColorIndex: _colorIndex,
-          initialStyle: _cardStyle,
+          initialStyle: _activeStyle,
           initialFont: _fontStyle,
           initialAlign: _textAlign,
-          initialSongBlur: _songBlurBackdrop,
+          metaAlbum: _metaAlbum,
+          metaYear: _metaYear,
+          metaLength: _formatDurationLabel(_metaDuration),
+          metaFormat: _metaFormat,
         ),
       ),
     );
     if (updated != null && mounted) {
       setState(() {
         _colorIndex = updated.colorIndex;
-        _cardStyle = updated.style;
+        if (_mode == ShareCardMode.lyrics) {
+          _lyricStyle = updated.style;
+        } else {
+          _songStyle = updated.style;
+        }
         _fontStyle = updated.font;
         _textAlign = updated.align;
-        _songBlurBackdrop = updated.songBlur;
       });
     }
   }
@@ -397,8 +494,7 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
           '${widget.song.title} — ${widget.song.artist}\nhttps://music.youtube.com/watch?v=${widget.song.videoId}';
 
       if (target == 'ig') {
-        final isLinerNotes =
-            _mode == ShareCardMode.lyrics && _cardStyle == _CardStyle.linerNotes;
+        final isLinerNotes = _activeStyle == _CardStyle.linerNotes;
         final topBg = isLinerNotes
             ? const Color(0xFF2E2922)
             : Color.alphaBlend(
@@ -471,16 +567,24 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
                           song: widget.song,
                           lines: _selectedLyrics,
                           baseColor: _activeColor,
-                          style: _cardStyle,
+                          style: _lyricStyle,
                           fontStyle: _fontStyle,
                           textAlign: _textAlign,
+                          album: _metaAlbum,
+                          year: _metaYear,
+                          lengthLabel: _formatDurationLabel(_metaDuration),
+                          formatLabel: _metaFormat,
                         )
                       : _SongShareCard(
                           song: widget.song,
                           baseColor: _activeColor,
-                          useBlurredArtwork: _songBlurBackdrop,
+                          style: _songStyle,
                           fontStyle: _fontStyle,
                           textAlign: _textAlign,
+                          album: _metaAlbum,
+                          year: _metaYear,
+                          lengthLabel: _formatDurationLabel(_metaDuration),
+                          formatLabel: _metaFormat,
                         ),
                 ),
               ),
@@ -547,8 +651,9 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     _QuickSwatchCircle(
-                      selected: _songBlurBackdrop,
-                      onTap: () => setState(() => _songBlurBackdrop = true),
+                      selected: _songStyle == _CardStyle.blurredArt,
+                      onTap: () =>
+                          setState(() => _songStyle = _CardStyle.blurredArt),
                       child: ClipOval(
                         child: SongArtwork.fromSong(
                           widget.song,
@@ -561,9 +666,12 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
                     const SizedBox(width: 12),
                     for (int i = 0; i < 3 && i < _swatches.length; i++) ...[
                       _QuickSwatchCircle(
-                        selected: !_songBlurBackdrop && _colorIndex == i,
+                        selected: _songStyle != _CardStyle.blurredArt &&
+                            _colorIndex == i,
                         onTap: () => setState(() {
-                          _songBlurBackdrop = false;
+                          if (_songStyle == _CardStyle.blurredArt) {
+                            _songStyle = _CardStyle.solid;
+                          }
                           _colorIndex = i;
                         }),
                         child: Container(
@@ -578,7 +686,8 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
                       const SizedBox(width: 12),
                     ],
                     _QuickSwatchCircle(
-                      selected: false,
+                      selected: _songStyle == _CardStyle.poster ||
+                          _songStyle == _CardStyle.linerNotes,
                       onTap: _openCustomizer,
                       child: Container(
                         width: 34,
@@ -838,6 +947,10 @@ class _LyricsShareCard extends StatelessWidget {
     required this.style,
     required this.fontStyle,
     required this.textAlign,
+    this.album,
+    this.year,
+    this.lengthLabel = '',
+    this.formatLabel = '',
   });
 
   final Song song;
@@ -846,25 +959,37 @@ class _LyricsShareCard extends StatelessWidget {
   final _CardStyle style;
   final _FontStyle fontStyle;
   final TextAlign textAlign;
+  final String? album;
+  final String? year;
+  final String lengthLabel;
+  final String formatLabel;
 
   @override
   Widget build(BuildContext context) {
     if (style == _CardStyle.poster) {
-      return _PosterLyricsCard(
+      return _PosterShareCard(
         song: song,
         lines: lines,
         baseColor: baseColor,
         fontStyle: fontStyle,
         textAlign: textAlign,
+        album: album,
+        year: year,
+        lengthLabel: lengthLabel,
+        formatLabel: formatLabel,
       );
     }
     if (style == _CardStyle.linerNotes) {
-      return _LinerNotesLyricsCard(
+      return _LinerNotesShareCard(
         song: song,
         lines: lines,
         baseColor: baseColor,
         fontStyle: fontStyle,
         textAlign: textAlign,
+        album: album,
+        year: year,
+        lengthLabel: lengthLabel,
+        formatLabel: formatLabel,
       );
     }
 
@@ -1026,13 +1151,17 @@ class _LyricsShareCard extends StatelessWidget {
   }
 }
 
-class _PosterLyricsCard extends StatelessWidget {
-  const _PosterLyricsCard({
+class _PosterShareCard extends StatelessWidget {
+  const _PosterShareCard({
     required this.song,
     required this.lines,
     required this.baseColor,
     required this.fontStyle,
     required this.textAlign,
+    this.album,
+    this.year,
+    this.lengthLabel = '',
+    this.formatLabel = '',
   });
 
   final Song song;
@@ -1040,12 +1169,27 @@ class _PosterLyricsCard extends StatelessWidget {
   final Color baseColor;
   final _FontStyle fontStyle;
   final TextAlign textAlign;
+  final String? album;
+  final String? year;
+  final String lengthLabel;
+  final String formatLabel;
 
   @override
   Widget build(BuildContext context) {
     final code = shareCardCatalogCode(
       song.videoId.isNotEmpty ? song.videoId : song.title,
     );
+    final displayYear =
+        (year != null && year!.isNotEmpty) ? year! : '2026';
+    final effectiveAlbum = (album ?? song.album ?? '').trim();
+    final boxText = lines.isNotEmpty
+        ? lines.join('\n')
+        : [
+            if (effectiveAlbum.isNotEmpty) effectiveAlbum,
+            if (formatLabel.isNotEmpty) formatLabel,
+            if (effectiveAlbum.isEmpty && formatLabel.isEmpty)
+              (lengthLabel.isNotEmpty ? 'TRACK • $lengthLabel' : 'NOW PLAYING'),
+          ].join('\n');
     final bannerColor =
         Color.lerp(baseColor, const Color(0xFFF6E3A0), 0.58) ??
             const Color(0xFFF6E3A0);
@@ -1097,7 +1241,7 @@ class _PosterLyricsCard extends StatelessWidget {
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               child: Text(
-                'NOW PLAYING  ✦  OCTAVE  ✦  2026  ✦  NOW PLAYING',
+                'NOW PLAYING  ✦  OCTAVE  ✦  $displayYear  ✦  NOW PLAYING',
                 maxLines: 1,
                 softWrap: false,
                 overflow: TextOverflow.clip,
@@ -1191,8 +1335,12 @@ class _PosterLyricsCard extends StatelessWidget {
                               ),
                             ),
                             child: Text(
-                              lines.join('\n'),
+                              boxText,
                               textAlign: textAlign,
+                              maxLines: lines.isNotEmpty ? null : 2,
+                              overflow: lines.isNotEmpty
+                                  ? TextOverflow.visible
+                                  : TextOverflow.ellipsis,
                               style: quoteStyle,
                             ),
                           ),
@@ -1246,13 +1394,17 @@ class _PosterLyricsCard extends StatelessWidget {
   }
 }
 
-class _LinerNotesLyricsCard extends StatelessWidget {
-  const _LinerNotesLyricsCard({
+class _LinerNotesShareCard extends StatelessWidget {
+  const _LinerNotesShareCard({
     required this.song,
     required this.lines,
     required this.baseColor,
     required this.fontStyle,
     required this.textAlign,
+    this.album,
+    this.year,
+    this.lengthLabel = '',
+    this.formatLabel = '',
   });
 
   final Song song;
@@ -1260,6 +1412,10 @@ class _LinerNotesLyricsCard extends StatelessWidget {
   final Color baseColor;
   final _FontStyle fontStyle;
   final TextAlign textAlign;
+  final String? album;
+  final String? year;
+  final String lengthLabel;
+  final String formatLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -1273,18 +1429,19 @@ class _LinerNotesLyricsCard extends StatelessWidget {
     final quoteTint = Color.lerp(baseColor, const Color(0xFF78683E), 0.65) ??
         const Color(0xFF78683E);
 
+    final effectiveLines = lines.isNotEmpty ? lines : <String>[song.title];
     final lyricStyle = switch (fontStyle) {
       _FontStyle.boldSans => TextStyle(
           color: ink,
           fontFamily: 'serif',
-          fontSize: lines.length <= 2 ? 23 : 19,
+          fontSize: effectiveLines.length <= 2 ? 23 : 19,
           fontWeight: FontWeight.w600,
           height: 1.28,
         ),
       _FontStyle.editorial => TextStyle(
           color: ink,
           fontFamily: 'serif',
-          fontSize: lines.length <= 2 ? 23 : 19,
+          fontSize: effectiveLines.length <= 2 ? 23 : 19,
           fontWeight: FontWeight.w500,
           fontStyle: FontStyle.italic,
           height: 1.3,
@@ -1292,15 +1449,18 @@ class _LinerNotesLyricsCard extends StatelessWidget {
       _FontStyle.compact => TextStyle(
           color: ink,
           fontFamily: 'serif',
-          fontSize: lines.length <= 2 ? 20 : 16.5,
+          fontSize: effectiveLines.length <= 2 ? 20 : 16.5,
           fontWeight: FontWeight.w600,
           letterSpacing: 0.25,
           height: 1.32,
         ),
     };
 
-    final album = song.album?.trim() ?? '';
-    final duration = song.durationLabel;
+    final effectiveAlbum = (album ?? song.album ?? '').trim();
+    final effectiveYear = (year ?? '').trim();
+    final effectiveLength =
+        lengthLabel.isNotEmpty ? lengthLabel : song.durationLabel;
+    final effectiveFormat = formatLabel.trim();
 
     return ClipRRect(
       clipBehavior: Clip.antiAliasWithSaveLayer,
@@ -1407,21 +1567,42 @@ class _LinerNotesLyricsCard extends StatelessWidget {
               ),
               const SizedBox(height: 6),
               Text(
-                lines.join('\n'),
+                effectiveLines.join('\n'),
                 textAlign: textAlign,
                 style: lyricStyle,
               ),
-              const SizedBox(height: 22),
+              if (lines.isEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '— ${song.artist}',
+                  textAlign: textAlign,
+                  style: const TextStyle(
+                    color: mutedInk,
+                    fontFamily: 'serif',
+                    fontStyle: FontStyle.italic,
+                    fontSize: 13.5,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 20),
               _DottedLedgerRow(label: 'TITLE', value: song.title),
               const SizedBox(height: 4),
               _DottedLedgerRow(label: 'ARTIST', value: song.artist),
-              if (album.isNotEmpty) ...[
+              if (effectiveAlbum.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                _DottedLedgerRow(label: 'ALBUM', value: album),
+                _DottedLedgerRow(label: 'ALBUM', value: effectiveAlbum),
               ],
-              if (duration.isNotEmpty) ...[
+              if (effectiveYear.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                _DottedLedgerRow(label: 'LENGTH', value: duration),
+                _DottedLedgerRow(label: 'YEAR', value: effectiveYear),
+              ],
+              if (effectiveLength.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                _DottedLedgerRow(label: 'LENGTH', value: effectiveLength),
+              ],
+              if (effectiveFormat.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                _DottedLedgerRow(label: 'FORMAT', value: effectiveFormat),
               ],
               const SizedBox(height: 18),
               Row(
@@ -1606,19 +1787,54 @@ class _SongShareCard extends StatelessWidget {
   const _SongShareCard({
     required this.song,
     required this.baseColor,
-    required this.useBlurredArtwork,
+    required this.style,
     this.fontStyle = _FontStyle.boldSans,
     this.textAlign = TextAlign.left,
+    this.album,
+    this.year,
+    this.lengthLabel = '',
+    this.formatLabel = '',
   });
 
   final Song song;
   final Color baseColor;
-  final bool useBlurredArtwork;
+  final _CardStyle style;
   final _FontStyle fontStyle;
   final TextAlign textAlign;
+  final String? album;
+  final String? year;
+  final String lengthLabel;
+  final String formatLabel;
 
   @override
   Widget build(BuildContext context) {
+    if (style == _CardStyle.poster) {
+      return _PosterShareCard(
+        song: song,
+        lines: const [],
+        baseColor: baseColor,
+        fontStyle: fontStyle,
+        textAlign: textAlign,
+        album: album,
+        year: year,
+        lengthLabel: lengthLabel,
+        formatLabel: formatLabel,
+      );
+    }
+    if (style == _CardStyle.linerNotes) {
+      return _LinerNotesShareCard(
+        song: song,
+        lines: const [],
+        baseColor: baseColor,
+        fontStyle: fontStyle,
+        textAlign: textAlign,
+        album: album,
+        year: year,
+        lengthLabel: lengthLabel,
+        formatLabel: formatLabel,
+      );
+    }
+
     final artUrl =
         song.highResThumb.isNotEmpty ? song.highResThumb : song.thumbnailUrl;
     final alignCross = textAlign == TextAlign.center
@@ -1653,10 +1869,25 @@ class _SongShareCard extends StatelessWidget {
       width: 236,
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          baseColor.withValues(alpha: 0.22),
-          const Color(0xFF141418),
-        ).withValues(alpha: 0.92),
+        color: style == _CardStyle.minimal
+            ? const Color(0xFF18181D)
+            : Color.alphaBlend(
+                baseColor.withValues(alpha: style == _CardStyle.solid ? 0.42 : 0.22),
+                const Color(0xFF141418),
+              ).withValues(alpha: 0.94),
+        gradient: style == _CardStyle.gradient
+            ? LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Color.alphaBlend(
+                    baseColor.withValues(alpha: 0.55),
+                    const Color(0xFF1A1A20),
+                  ),
+                  const Color(0xFF121216),
+                ],
+              )
+            : null,
         borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
@@ -1718,7 +1949,7 @@ class _SongShareCard extends StatelessWidget {
       ),
     );
 
-    if (!useBlurredArtwork) {
+    if (style != _CardStyle.blurredArt) {
       return innerCard;
     }
 
@@ -1763,14 +1994,12 @@ class _CardCustomizeResult {
     required this.style,
     required this.font,
     required this.align,
-    required this.songBlur,
   });
 
   final int colorIndex;
   final _CardStyle style;
   final _FontStyle font;
   final TextAlign align;
-  final bool songBlur;
 }
 
 class _CustomizeShareCardPage extends StatefulWidget {
@@ -1783,7 +2012,10 @@ class _CustomizeShareCardPage extends StatefulWidget {
     required this.initialStyle,
     required this.initialFont,
     required this.initialAlign,
-    required this.initialSongBlur,
+    this.metaAlbum,
+    this.metaYear,
+    this.metaLength = '',
+    this.metaFormat = '',
   });
 
   final Song song;
@@ -1794,7 +2026,10 @@ class _CustomizeShareCardPage extends StatefulWidget {
   final _CardStyle initialStyle;
   final _FontStyle initialFont;
   final TextAlign initialAlign;
-  final bool initialSongBlur;
+  final String? metaAlbum;
+  final String? metaYear;
+  final String metaLength;
+  final String metaFormat;
 
   @override
   State<_CustomizeShareCardPage> createState() =>
@@ -1806,7 +2041,6 @@ class _CustomizeShareCardPageState extends State<_CustomizeShareCardPage> {
   late _CardStyle _style;
   late _FontStyle _font;
   late TextAlign _align;
-  late bool _songBlur;
 
   @override
   void initState() {
@@ -1815,7 +2049,6 @@ class _CustomizeShareCardPageState extends State<_CustomizeShareCardPage> {
     _style = widget.initialStyle;
     _font = widget.initialFont;
     _align = widget.initialAlign;
-    _songBlur = widget.initialSongBlur;
   }
 
   Color get _activeColor =>
@@ -1852,39 +2085,45 @@ class _CustomizeShareCardPageState extends State<_CustomizeShareCardPage> {
                             style: _style,
                             fontStyle: _font,
                             textAlign: _align,
+                            album: widget.metaAlbum,
+                            year: widget.metaYear,
+                            lengthLabel: widget.metaLength,
+                            formatLabel: widget.metaFormat,
                           )
                         : _SongShareCard(
                             song: widget.song,
                             baseColor: _activeColor,
-                            useBlurredArtwork: _songBlur,
+                            style: _style,
                             fontStyle: _font,
                             textAlign: _align,
+                            album: widget.metaAlbum,
+                            year: widget.metaYear,
+                            lengthLabel: widget.metaLength,
+                            formatLabel: widget.metaFormat,
                           ),
                   ),
                 ),
               ),
               const SizedBox(height: 18),
-              if (widget.mode == ShareCardMode.lyrics) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    'Style: ${_cardStyleLabel(_style)}',
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                    ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.10),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  'Style: ${_cardStyleLabel(_style)}',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                const SizedBox(height: 12),
-              ],
+              ),
+              const SizedBox(height: 12),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -1900,7 +2139,10 @@ class _CustomizeShareCardPageState extends State<_CustomizeShareCardPage> {
                       ),
                     ),
                     onTap: () => setState(() {
-                      _songBlur = false;
+                      if (_style == _CardStyle.blurredArt &&
+                          widget.mode == ShareCardMode.song) {
+                        _style = _CardStyle.solid;
+                      }
                       _colorIndex = (_colorIndex + 1) % widget.swatches.length;
                     }),
                   ),
@@ -1913,13 +2155,9 @@ class _CustomizeShareCardPageState extends State<_CustomizeShareCardPage> {
                       size: 24,
                     ),
                     onTap: () => setState(() {
-                      if (widget.mode == ShareCardMode.song) {
-                        _songBlur = !_songBlur;
-                      } else {
-                        const styles = _CardStyle.values;
-                        _style = styles[(styles.indexOf(_style) + 1) %
-                            styles.length];
-                      }
+                      const styles = _CardStyle.values;
+                      _style = styles[(styles.indexOf(_style) + 1) %
+                          styles.length];
                     }),
                   ),
                   const SizedBox(width: 10),
@@ -1971,7 +2209,6 @@ class _CustomizeShareCardPageState extends State<_CustomizeShareCardPage> {
                       style: _style,
                       font: _font,
                       align: _align,
-                      songBlur: _songBlur,
                     ),
                   );
                 },

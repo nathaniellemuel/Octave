@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:octave_mobile/core/engine/youtube_engine.dart';
 import 'package:octave_mobile/core/innertube/music_repository.dart';
 import 'package:octave_mobile/core/innertube/transport.dart';
+import 'package:octave_mobile/core/innertube/ytm_parser.dart';
 import 'package:octave_mobile/core/library/playlist_importer.dart';
 import 'package:octave_mobile/core/lyrics/lyrics_service.dart';
 import 'package:octave_mobile/core/models/music_models.dart';
@@ -619,6 +620,61 @@ void main() {
       expect(a, isNot(c));
       expect(RegExp(r'^[0-9A-F]{6}$').hasMatch(a), isTrue);
       expect(RegExp(r'^[0-9A-F]{6}$').hasMatch(shareCardCatalogCode('')), isTrue);
+    });
+
+    test('YtmParser.parseTrackMeta extracts album, year, and duration from next JSON', () {
+      final meta = YtmParser.parseTrackMeta('vid_endless', {
+        'contents': {
+          'playlistPanelVideoRenderer': {
+            'videoId': 'vid_endless',
+            'longBylineText': {
+              'runs': [
+                {'text': 'Diana Ross'},
+                {'text': ' • '},
+                {
+                  'text': 'To Love Again (Expanded Edition)',
+                  'navigationEndpoint': {
+                    'browseEndpoint': {'browseId': 'MPREb_12345'},
+                  },
+                },
+                {'text': ' • '},
+                {'text': '2019'},
+              ],
+            },
+            'lengthText': {
+              'runs': [
+                {'text': '4:26'},
+              ],
+            },
+          },
+        },
+      });
+      expect(meta, isNotNull);
+      expect(meta!.album, 'To Love Again (Expanded Edition)');
+      expect(meta.year, '2019');
+      expect(meta.duration, const Duration(minutes: 4, seconds: 26));
+    });
+
+    test('CapturedAudioStream.formatBadge computes codec and bitrate label', () {
+      final opus = CapturedAudioStream(
+        videoId: 'v1',
+        cleanUrl:
+            'https://rr1.googlevideo.com/videoplayback?itag=251&dur=266.0&mime=audio%2Fwebm',
+        mimeType: 'audio/webm',
+        contentLength: 4954250,
+        capturedAt: DateTime.now(),
+      );
+      expect(opus.formatBadge(), 'OPUS • 149 KBPS');
+
+      final aac = CapturedAudioStream(
+        videoId: 'v2',
+        cleanUrl:
+            'https://rr1.googlevideo.com/videoplayback?itag=140&mime=audio%2Fmp4',
+        mimeType: 'audio/mp4',
+        contentLength: 0,
+        capturedAt: DateTime.now(),
+      );
+      expect(aac.formatBadge(), 'AAC • 128 KBPS');
     });
 
     test('Data saver lowers artwork resolution and restores cleanly when disabled', () async {

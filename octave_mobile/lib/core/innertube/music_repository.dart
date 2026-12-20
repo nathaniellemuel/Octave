@@ -227,4 +227,17 @@ class MusicRepository {
     final browseJson = await _transport.post('browse', {'browseId': browseId});
     return YtmParser.parsePlainLyrics(browseJson);
   }
+
+  Future<TrackMeta?> trackMeta(String videoId) async {
+    if (videoId.isEmpty) return null;
+    try {
+      final nextJson = await _transport.post('next', {
+        'videoId': videoId,
+        'isAudioOnly': true,
+      });
+      return YtmParser.parseTrackMeta(videoId, nextJson);
+    } catch (_) {
+      return null;
+    }
+  }
 }
