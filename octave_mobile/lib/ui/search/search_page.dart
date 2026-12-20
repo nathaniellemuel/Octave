@@ -4,9 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:provider/provider.dart';
 import '../../core/innertube/music_repository.dart';
+import '../../core/models/music_models.dart';
 import '../../core/player/player_controller.dart';
 import '../../core/search/search_history_controller.dart';
 import '../collection/collection_page.dart';
+import '../widgets/playlist_sheets.dart';
+import '../widgets/song_artwork.dart';
 import '../widgets/song_tile.dart';
 
 class SearchPage extends StatefulWidget {
@@ -396,70 +399,398 @@ class _SearchPageState extends State<SearchPage> {
     if (_filter == SearchFilter.songs || _filter == SearchFilter.podcasts) {
       final history = context.read<SearchHistoryController>();
       final player = context.read<PlayerController>();
-      return ListView.builder(
-        addAutomaticKeepAlives: false,
-        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
-        padding: const EdgeInsets.only(bottom: 100),
-        itemCount: results.songs.length,
-        itemBuilder: (ctx, i) {
-          final song = results.songs[i];
-          return SongTile(
-            song: song,
-            showLikeButton: false,
-            onViewDownloads: widget.onViewDownloads,
-            onTap: () {
-              unawaited(history.addRecentSong(song));
-              player.playSong(song);
-            },
-          );
-        },
-      );
-    }
+      final top = results.songs.first;
+      final rest = results.songs.skip(1).toList();
+      final isPodcast = _filter == SearchFilter.podcasts;
 
-    return ListView.builder(
-      addAutomaticKeepAlives: false,
-      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
-      padding: const EdgeInsets.only(bottom: 100),
-      itemCount: results.collections.length,
-      itemBuilder: (ctx, i) {
-        final col = results.collections[i];
-        return ListTile(
-          onTap: () {
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => CollectionPage(
-                  collection: col,
-                  onViewDownloads: widget.onViewDownloads,
+      return CustomScrollView(
+        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+        slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+              child: Text(
+                'Top results',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w700,
                 ),
-              ),
-            );
-          },
-          leading: ClipRRect(
-            borderRadius: BorderRadius.circular(10),
-            child: CachedNetworkImage(
-              imageUrl: col.thumbnailUrl.isNotEmpty
-                  ? col.thumbnailUrl
-                  : col.highResThumb,
-              width: 52,
-              height: 52,
-              fit: BoxFit.cover,
-              errorWidget: (c, u, e) => Container(
-                width: 52,
-                height: 52,
-                color: theme.colorScheme.surfaceContainerHighest,
-                child: const Icon(Icons.album_rounded),
               ),
             ),
           ),
-          title: Text(col.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: Text(
-            col.subtitle,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          SliverToBoxAdapter(
+            child: _TopSongResultCard(
+              song: top,
+              kindLabel: isPodcast ? 'Podcast' : 'Song',
+              onPlay: () {
+                unawaited(history.addRecentSong(top));
+                player.playSong(top);
+              },
+              onSave: () => showAddToPlaylistSheet(context, [top]),
+              onMore: () => showSongOptionsSheet(
+                context,
+                top,
+                onViewDownloads: widget.onViewDownloads,
+              ),
+            ),
           ),
-          trailing: const Icon(Icons.chevron_right_rounded),
-        );
-      },
+          if (rest.isNotEmpty) ...[
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
+                child: Text(
+                  isPodcast ? 'Episodes' : 'Tracks',
+                  style: theme.textTheme.titleLarge?.copyWith(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+            SliverPadding(
+              padding: const EdgeInsets.only(bottom: 100),
+              sliver: SliverList.builder(
+                addAutomaticKeepAlives: false,
+                itemCount: rest.length,
+                itemBuilder: (ctx, i) {
+                  final song = rest[i];
+                  return SongTile(
+                    song: song,
+                    showLikeButton: false,
+                    onViewDownloads: widget.onViewDownloads,
+                    onTap: () {
+                      unawaited(history.addRecentSong(song));
+                      player.playSong(song);
+                    },
+                  );
+                },
+              ),
+            ),
+          ] else
+            const SliverToBoxAdapter(child: SizedBox(height: 100)),
+        ],
+      );
+    }
+
+    final topCol = results.collections.first;
+    final restCols = results.collections.skip(1).toList();
+    final isAlbum = _filter == SearchFilter.albums;
+
+    return CustomScrollView(
+      scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+            child: Text(
+              'Top results',
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: theme.colorScheme.primary,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: _TopCollectionResultCard(
+            collection: topCol,
+            kindLabel: isAlbum ? 'Album' : 'Playlist',
+            onOpen: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => CollectionPage(
+                    collection: topCol,
+                    onViewDownloads: widget.onViewDownloads,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        if (restCols.isNotEmpty) ...[
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 20, 16, 6),
+              child: Text(
+                isAlbum ? 'Albums' : 'Playlists',
+                style: theme.textTheme.titleLarge?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.only(bottom: 100),
+            sliver: SliverList.builder(
+              addAutomaticKeepAlives: false,
+              itemCount: restCols.length,
+              itemBuilder: (ctx, i) {
+                final col = restCols[i];
+                return ListTile(
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => CollectionPage(
+                          collection: col,
+                          onViewDownloads: widget.onViewDownloads,
+                        ),
+                      ),
+                    );
+                  },
+                  leading: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: CachedNetworkImage(
+                      imageUrl: col.thumbnailUrl.isNotEmpty
+                          ? col.thumbnailUrl
+                          : col.highResThumb,
+                      width: 52,
+                      height: 52,
+                      fit: BoxFit.cover,
+                      errorWidget: (c, u, e) => Container(
+                        width: 52,
+                        height: 52,
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        child: const Icon(Icons.album_rounded),
+                      ),
+                    ),
+                  ),
+                  title: Text(
+                    col.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  subtitle: Text(
+                    col.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.chevron_right_rounded),
+                );
+              },
+            ),
+          ),
+        ] else
+          const SliverToBoxAdapter(child: SizedBox(height: 100)),
+      ],
+    );
+  }
+}
+
+class _TopSongResultCard extends StatelessWidget {
+  const _TopSongResultCard({
+    required this.song,
+    required this.kindLabel,
+    required this.onPlay,
+    required this.onSave,
+    required this.onMore,
+  });
+
+  final Song song;
+  final String kindLabel;
+  final VoidCallback onPlay;
+  final VoidCallback onSave;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final subtitleParts = <String>[
+      kindLabel,
+      if (song.artist.isNotEmpty) song.artist,
+      if (song.durationLabel.isNotEmpty) song.durationLabel,
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Material(
+        color: cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onPlay,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: SongArtwork.fromSong(
+                        song,
+                        width: 68,
+                        height: 68,
+                        placeholderIconSize: 28,
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            song.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            subtitleParts.join(' • '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'More options',
+                      icon: const Icon(Icons.more_vert_rounded),
+                      onPressed: onMore,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        style: FilledButton.styleFrom(
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                        ),
+                        onPressed: onPlay,
+                        icon: const Icon(Icons.play_arrow_rounded, size: 20),
+                        label: const Text('Play'),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        style: OutlinedButton.styleFrom(
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                        ),
+                        onPressed: onSave,
+                        icon: const Icon(Icons.playlist_add_rounded, size: 20),
+                        label: const Text('Save'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TopCollectionResultCard extends StatelessWidget {
+  const _TopCollectionResultCard({
+    required this.collection,
+    required this.kindLabel,
+    required this.onOpen,
+  });
+
+  final MusicCollection collection;
+  final String kindLabel;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final subtitleParts = <String>[
+      kindLabel,
+      if (collection.subtitle.isNotEmpty) collection.subtitle,
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Material(
+        color: cs.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: CachedNetworkImage(
+                        imageUrl: collection.highResThumb.isNotEmpty
+                            ? collection.highResThumb
+                            : collection.thumbnailUrl,
+                        width: 68,
+                        height: 68,
+                        fit: BoxFit.cover,
+                        errorWidget: (c, u, e) => Container(
+                          width: 68,
+                          height: 68,
+                          color: cs.surfaceContainerHighest,
+                          child: const Icon(Icons.album_rounded, size: 28),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            collection.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            subtitleParts.join(' • '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                  ),
+                  onPressed: onOpen,
+                  icon: const Icon(Icons.open_in_new_rounded, size: 19),
+                  label: const Text('Open'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
