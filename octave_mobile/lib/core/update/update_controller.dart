@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
@@ -220,10 +221,13 @@ class UpdateController extends ChangeNotifier {
     notifyListeners();
 
     final client = http.Client();
+    File? targetFile;
+    IOSink? sink;
     try {
       final req = http.Request('GET', Uri.parse(update.downloadUrl));
       req.headers['User-Agent'] = 'Octave-Updater';
-      final response = await client.send(req);
+      final response =
+          await client.send(req).timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) {
         throw Exception('Download failed (HTTP ${response.statusCode})');
       }
@@ -235,11 +239,15 @@ class UpdateController extends ChangeNotifier {
         await updatesDir.create(recursive: true);
       }
 
-      final file = File('${updatesDir.path}/octave-${update.version}.apk');
-      final sink = file.openWrite();
+      targetFile = File('${updatesDir.path}/octave-${update.version}.apk');
+      if (await targetFile.exists()) {
+        await targetFile.delete();
+      }
+      sink = targetFile.openWrite();
       var received = 0;
 
-      await for (final chunk in response.stream) {
+      await for (final chunk
+          in response.stream.timeout(const Duration(seconds: 25))) {
         sink.add(chunk);
         received += chunk.length;
         if (totalBytes > 0) {
@@ -249,16 +257,34 @@ class UpdateController extends ChangeNotifier {
       }
       await sink.flush();
       await sink.close();
+      sink = null;
 
       _downloadProgress = 1.0;
       notifyListeners();
 
       final status = await _channel.invokeMethod<String>('installApk', {
-        'filePath': file.path,
+        'filePath': targetFile.path,
       });
       return status ?? 'launched';
     } catch (e) {
-      _error = e.toString();
+      if (sink != null) {
+        try {
+          await sink.close();
+        } catch (_) {}
+      }
+      if (targetFile != null) {
+        try {
+          if (await targetFile.exists()) {
+            await targetFile.delete();
+          }
+        } catch (_) {}
+      }
+      if (e is SocketException || e is TimeoutException || e is http.ClientException) {
+        _error = 'Download interrupted. Check your connection and try again.';
+      } else {
+        final raw = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
+        _error = raw.isEmpty ? 'Download failed. Please try again.' : raw;
+      }
       return 'error';
     } finally {
       client.close();

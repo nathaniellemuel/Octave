@@ -14,7 +14,26 @@ import '../widgets/song_artwork.dart';
 
 enum ShareCardMode { song, lyrics }
 
-enum _CardStyle { solid, blurredArt, gradient, minimal }
+enum _CardStyle { solid, blurredArt, gradient, minimal, poster, linerNotes }
+
+String _cardStyleLabel(_CardStyle style) => switch (style) {
+      _CardStyle.solid => 'Solid',
+      _CardStyle.blurredArt => 'Blur',
+      _CardStyle.gradient => 'Gradient',
+      _CardStyle.minimal => 'Minimal',
+      _CardStyle.poster => 'Poster',
+      _CardStyle.linerNotes => 'Liner Notes',
+    };
+
+String shareCardCatalogCode(String seed) {
+  var hash = 0x811C9DC5;
+  final input = seed.isEmpty ? 'OCTAVE' : seed;
+  for (var i = 0; i < input.length; i++) {
+    hash ^= input.codeUnitAt(i);
+    hash = (hash * 0x01000193) & 0xFFFFFFFF;
+  }
+  return (hash & 0xFFFFFF).toRadixString(16).toUpperCase().padLeft(6, '0');
+}
 
 enum _FontStyle { boldSans, editorial, compact }
 
@@ -378,14 +397,20 @@ class _ShareStudioSheetState extends State<ShareStudioSheet> {
           '${widget.song.title} — ${widget.song.artist}\nhttps://music.youtube.com/watch?v=${widget.song.videoId}';
 
       if (target == 'ig') {
-        final topBg = Color.alphaBlend(
-          _activeColor.withValues(alpha: 0.85),
-          const Color(0xFF1E1E24),
-        );
-        final bottomBg = Color.alphaBlend(
-          _activeColor.withValues(alpha: 0.35),
-          const Color(0xFF0A0A0E),
-        );
+        final isLinerNotes =
+            _mode == ShareCardMode.lyrics && _cardStyle == _CardStyle.linerNotes;
+        final topBg = isLinerNotes
+            ? const Color(0xFF2E2922)
+            : Color.alphaBlend(
+                _activeColor.withValues(alpha: 0.85),
+                const Color(0xFF1E1E24),
+              );
+        final bottomBg = isLinerNotes
+            ? const Color(0xFF12100D)
+            : Color.alphaBlend(
+                _activeColor.withValues(alpha: 0.35),
+                const Color(0xFF0A0A0E),
+              );
         await _shareChannel.invokeMethod<String>('shareToInstagramStory', {
           'imagePath': path,
           'topColor': _toHex(topBg),
@@ -824,6 +849,25 @@ class _LyricsShareCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (style == _CardStyle.poster) {
+      return _PosterLyricsCard(
+        song: song,
+        lines: lines,
+        baseColor: baseColor,
+        fontStyle: fontStyle,
+        textAlign: textAlign,
+      );
+    }
+    if (style == _CardStyle.linerNotes) {
+      return _LinerNotesLyricsCard(
+        song: song,
+        lines: lines,
+        baseColor: baseColor,
+        fontStyle: fontStyle,
+        textAlign: textAlign,
+      );
+    }
+
     final isLight = baseColor.computeLuminance() > 0.55 &&
         style != _CardStyle.blurredArt;
     final fg = isLight ? const Color(0xFF161618) : Colors.white;
@@ -980,6 +1024,582 @@ class _LyricsShareCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _PosterLyricsCard extends StatelessWidget {
+  const _PosterLyricsCard({
+    required this.song,
+    required this.lines,
+    required this.baseColor,
+    required this.fontStyle,
+    required this.textAlign,
+  });
+
+  final Song song;
+  final List<String> lines;
+  final Color baseColor;
+  final _FontStyle fontStyle;
+  final TextAlign textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    final code = shareCardCatalogCode(
+      song.videoId.isNotEmpty ? song.videoId : song.title,
+    );
+    final bannerColor =
+        Color.lerp(baseColor, const Color(0xFFF6E3A0), 0.58) ??
+            const Color(0xFFF6E3A0);
+    final bannerFg = bannerColor.computeLuminance() > 0.45
+        ? const Color(0xFF161513)
+        : Colors.white;
+    final darkPanel = Color.alphaBlend(
+      baseColor.withValues(alpha: 0.34),
+      const Color(0xFF1A1918),
+    );
+    final frameBorder = Color.lerp(bannerColor, Colors.white, 0.35) ??
+        const Color(0xFFF3EAD8);
+
+    final quoteStyle = switch (fontStyle) {
+      _FontStyle.boldSans => TextStyle(
+          color: Colors.white,
+          fontSize: lines.length <= 2 ? 13 : 11.5,
+          fontWeight: FontWeight.w700,
+          height: 1.3,
+        ),
+      _FontStyle.editorial => TextStyle(
+          color: Colors.white,
+          fontSize: lines.length <= 2 ? 13 : 11.5,
+          fontWeight: FontWeight.w600,
+          fontStyle: FontStyle.italic,
+          height: 1.32,
+        ),
+      _FontStyle.compact => TextStyle(
+          color: Colors.white,
+          fontSize: lines.length <= 2 ? 12 : 10.5,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.35,
+          height: 1.32,
+        ),
+    };
+
+    return ClipRRect(
+      clipBehavior: Clip.antiAliasWithSaveLayer,
+      borderRadius: BorderRadius.circular(22),
+      child: Container(
+        color: darkPanel,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              height: 26,
+              color: bannerColor,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              child: Text(
+                'NOW PLAYING  ✦  OCTAVE  ✦  2026  ✦  NOW PLAYING',
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.clip,
+                style: TextStyle(
+                  color: bannerFg,
+                  fontSize: 9.2,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.3,
+                ),
+              ),
+            ),
+            AspectRatio(
+              aspectRatio: 1.08,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  SongArtwork.fromSong(
+                    song,
+                    fit: BoxFit.cover,
+                    placeholderIconSize: 56,
+                  ),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0.55, 0.86, 1.0],
+                        colors: [
+                          Colors.transparent,
+                          darkPanel.withValues(alpha: 0.72),
+                          darkPanel,
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    song.artist.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.82),
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 2.0,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Divider(
+                    height: 1,
+                    thickness: 0.8,
+                    color: Colors.white.withValues(alpha: 0.16),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    song.title.toUpperCase(),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w900,
+                      height: 1.08,
+                      letterSpacing: -0.3,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: Transform.rotate(
+                          angle: -0.025,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.30),
+                              border: Border.all(
+                                color: frameBorder,
+                                width: 1.4,
+                              ),
+                            ),
+                            child: Text(
+                              lines.join('\n'),
+                              textAlign: textAlign,
+                              style: quoteStyle,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'NO. $code',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.62),
+                              fontSize: 9,
+                              fontWeight: FontWeight.w600,
+                              letterSpacing: 0.9,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              OctaveLogo(size: 16),
+                              SizedBox(width: 5),
+                              Text(
+                                'Octave',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 12.5,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LinerNotesLyricsCard extends StatelessWidget {
+  const _LinerNotesLyricsCard({
+    required this.song,
+    required this.lines,
+    required this.baseColor,
+    required this.fontStyle,
+    required this.textAlign,
+  });
+
+  final Song song;
+  final List<String> lines;
+  final Color baseColor;
+  final _FontStyle fontStyle;
+  final TextAlign textAlign;
+
+  @override
+  Widget build(BuildContext context) {
+    final code = shareCardCatalogCode(
+      song.videoId.isNotEmpty ? song.videoId : song.title,
+    );
+    const paperLight = Color(0xFFF6F1E4);
+    const paperEdge = Color(0xFFEBE2CC);
+    const ink = Color(0xFF1D1B18);
+    const mutedInk = Color(0xFF7B7364);
+    final quoteTint = Color.lerp(baseColor, const Color(0xFF78683E), 0.65) ??
+        const Color(0xFF78683E);
+
+    final lyricStyle = switch (fontStyle) {
+      _FontStyle.boldSans => TextStyle(
+          color: ink,
+          fontFamily: 'serif',
+          fontSize: lines.length <= 2 ? 23 : 19,
+          fontWeight: FontWeight.w600,
+          height: 1.28,
+        ),
+      _FontStyle.editorial => TextStyle(
+          color: ink,
+          fontFamily: 'serif',
+          fontSize: lines.length <= 2 ? 23 : 19,
+          fontWeight: FontWeight.w500,
+          fontStyle: FontStyle.italic,
+          height: 1.3,
+        ),
+      _FontStyle.compact => TextStyle(
+          color: ink,
+          fontFamily: 'serif',
+          fontSize: lines.length <= 2 ? 20 : 16.5,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.25,
+          height: 1.32,
+        ),
+    };
+
+    final album = song.album?.trim() ?? '';
+    final duration = song.durationLabel;
+
+    return ClipRRect(
+      clipBehavior: Clip.antiAliasWithSaveLayer,
+      borderRadius: BorderRadius.circular(22),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: RadialGradient(
+            center: const Alignment(0, -0.15),
+            radius: 1.05,
+            colors: [
+              Color.alphaBlend(baseColor.withValues(alpha: 0.04), paperLight),
+              paperEdge,
+            ],
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'LINER NOTES',
+                          style: TextStyle(
+                            color: mutedInk,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 2.2,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'No. $code',
+                          style: TextStyle(
+                            color: mutedInk.withValues(alpha: 0.85),
+                            fontSize: 10,
+                            fontWeight: FontWeight.w500,
+                            letterSpacing: 0.5,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                        const SizedBox(height: 28),
+                        Text(
+                          '\u201C',
+                          style: TextStyle(
+                            color: quoteTint,
+                            fontFamily: 'serif',
+                            fontSize: 48,
+                            fontWeight: FontWeight.w900,
+                            height: 0.72,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.topCenter,
+                    children: [
+                      Transform.rotate(
+                        angle: 0.06,
+                        child: Container(
+                          padding: const EdgeInsets.fromLTRB(5, 5, 5, 11),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withValues(alpha: 0.16),
+                                blurRadius: 10,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: SongArtwork.fromSong(
+                            song,
+                            width: 82,
+                            height: 82,
+                            placeholderIconSize: 28,
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        top: -5,
+                        child: Transform.rotate(
+                          angle: -0.04,
+                          child: Container(
+                            width: 38,
+                            height: 11,
+                            color: const Color(0xFFE4DAC2).withValues(alpha: 0.88),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                lines.join('\n'),
+                textAlign: textAlign,
+                style: lyricStyle,
+              ),
+              const SizedBox(height: 22),
+              _DottedLedgerRow(label: 'TITLE', value: song.title),
+              const SizedBox(height: 4),
+              _DottedLedgerRow(label: 'ARTIST', value: song.artist),
+              if (album.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                _DottedLedgerRow(label: 'ALBUM', value: album),
+              ],
+              if (duration.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                _DottedLedgerRow(label: 'LENGTH', value: duration),
+              ],
+              const SizedBox(height: 18),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SizedBox(
+                        width: 114,
+                        height: 24,
+                        child: CustomPaint(
+                          painter: _BarcodePainter(
+                            seed: song.videoId.isNotEmpty
+                                ? song.videoId
+                                : song.title,
+                            color: ink,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'OC-$code',
+                        style: const TextStyle(
+                          color: mutedInk,
+                          fontSize: 8.5,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.9,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Spacer(),
+                  const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      OctaveLogo(size: 18),
+                      SizedBox(width: 6),
+                      Text(
+                        'Octave',
+                        style: TextStyle(
+                          color: ink,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 13,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DottedLedgerRow extends StatelessWidget {
+  const _DottedLedgerRow({
+    required this.label,
+    required this.value,
+  });
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: Color(0xFF8A8172),
+            fontSize: 9.5,
+            fontWeight: FontWeight.w600,
+            letterSpacing: 1.0,
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: SizedBox(
+            height: 8,
+            child: CustomPaint(
+              painter: const _DottedLinePainter(color: Color(0xFFBDB4A1)),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 165),
+          child: Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.right,
+            style: const TextStyle(
+              color: Color(0xFF1D1B18),
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _DottedLinePainter extends CustomPainter {
+  const _DottedLinePainter({required this.color});
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+    final y = size.height - 1.5;
+    for (double x = 0; x < size.width; x += 4.2) {
+      canvas.drawCircle(Offset(x, y), 0.75, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _DottedLinePainter oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _BarcodePainter extends CustomPainter {
+  const _BarcodePainter({
+    required this.seed,
+    required this.color,
+  });
+
+  final String seed;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.fill;
+
+    var state = 0x9E3779B9;
+    final src = seed.isEmpty ? 'OCTAVE' : seed;
+    for (var i = 0; i < src.length; i++) {
+      state = ((state ^ src.codeUnitAt(i)) * 0x45D9F3B) & 0xFFFFFFFF;
+    }
+
+    double x = 0;
+    var index = 0;
+    while (x < size.width - 1.5) {
+      state = (state * 1664525 + 1013904223) & 0xFFFFFFFF;
+      final isEdge = index < 2 || x > size.width - 6;
+      final barWidth = isEdge
+          ? 1.5
+          : ((state & 0x3) == 0
+              ? 2.8
+              : ((state & 0x1) == 0 ? 1.8 : 1.0));
+      final gap = isEdge ? 1.4 : (((state >> 4) & 0x3) == 0 ? 2.4 : 1.3);
+      if (x + barWidth <= size.width) {
+        canvas.drawRect(Rect.fromLTWH(x, 0, barWidth, size.height), paint);
+      }
+      x += barWidth + gap;
+      index++;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _BarcodePainter oldDelegate) =>
+      oldDelegate.seed != seed || oldDelegate.color != color;
 }
 
 class _SongShareCard extends StatelessWidget {
@@ -1244,6 +1864,27 @@ class _CustomizeShareCardPageState extends State<_CustomizeShareCardPage> {
                 ),
               ),
               const SizedBox(height: 18),
+              if (widget.mode == ShareCardMode.lyrics) ...[
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    'Style: ${_cardStyleLabel(_style)}',
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [

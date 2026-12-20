@@ -24,11 +24,18 @@ class SettingsPage extends StatelessWidget {
     final release = updater.availableUpdate ?? await updater.checkForUpdates();
     if (!context.mounted) return;
     if (release == null) {
+      final hasErr = updater.error != null;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             updater.error ?? 'Octave v${updater.currentVersion} is up to date',
           ),
+          action: hasErr
+              ? SnackBarAction(
+                  label: 'Retry',
+                  onPressed: () => _handleUpdateTap(context, updater),
+                )
+              : null,
         ),
       );
       return;
@@ -106,12 +113,35 @@ class SettingsPage extends StatelessWidget {
                         style: theme.textTheme.labelMedium,
                       ),
                     ],
-                    if (ctrl.error != null) ...[
-                      const SizedBox(height: 10),
-                      Text(
-                        ctrl.error!,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.error,
+                    if (ctrl.error != null && !ctrl.downloading) ...[
+                      const SizedBox(height: 12),
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.errorContainer,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              size: 18,
+                              color: theme.colorScheme.onErrorContainer,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                ctrl.error!,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onErrorContainer,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ],
@@ -136,11 +166,17 @@ class SettingsPage extends StatelessWidget {
                                   Navigator.of(ctx).pop();
                                 }
                               },
-                        icon: const Icon(Icons.download_rounded),
+                        icon: Icon(
+                          ctrl.error != null
+                              ? Icons.refresh_rounded
+                              : Icons.download_rounded,
+                        ),
                         label: Text(
                           ctrl.downloading
                               ? 'Downloading…'
-                              : 'Download & Install',
+                              : ctrl.error != null
+                                  ? 'Retry download'
+                                  : 'Download & Install',
                         ),
                       ),
                     ),
@@ -354,6 +390,14 @@ class SettingsPage extends StatelessWidget {
 class AppearanceSettingsPage extends StatelessWidget {
   const AppearanceSettingsPage({super.key});
 
+  String _weatherUpdatedLabel(DateTime updatedAt) {
+    final diff = DateTime.now().difference(updatedAt);
+    if (diff.inMinutes < 1) return 'Updated just now';
+    if (diff.inMinutes < 60) return 'Updated ${diff.inMinutes}m ago';
+    if (diff.inHours < 24) return 'Updated ${diff.inHours}h ago';
+    return 'Updated ${diff.inDays}d ago';
+  }
+
   Future<void> _toggleWeatherTheme(
     BuildContext context,
     SettingsController settings,
@@ -364,7 +408,10 @@ class AppearanceSettingsPage extends StatelessWidget {
       await settings.setWeatherTheme(false);
       return;
     }
-    final status = await weather.refresh(requestPermission: true);
+    final status = await weather.refresh(
+      requestPermission: true,
+      forceFresh: true,
+    );
     if (!context.mounted) return;
     if (status == WeatherRefreshStatus.updated) {
       await settings.setWeatherTheme(true);
@@ -515,7 +562,7 @@ class AppearanceSettingsPage extends StatelessWidget {
                       weather.loading
                           ? 'Checking local weather…'
                           : settings.weatherTheme && weather.info != null
-                              ? '${weather.info!.label} • Adapting app colors'
+                              ? '${weather.info!.label} • ${_weatherUpdatedLabel(weather.info!.updatedAt)}'
                               : 'Adapt theme color to local weather (optional location)',
                     ),
                     value: settings.weatherTheme,

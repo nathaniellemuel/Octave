@@ -16,6 +16,8 @@ import 'package:octave_mobile/core/settings/storage_manager.dart';
 import 'package:octave_mobile/core/stats/listening_stats_controller.dart';
 import 'package:octave_mobile/core/theme/weather_theme_controller.dart';
 import 'package:octave_mobile/core/update/update_controller.dart';
+import 'package:octave_mobile/ui/history/history_page.dart';
+import 'package:octave_mobile/ui/share/share_studio_page.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -423,6 +425,123 @@ void main() {
         ).isRaining,
         isFalse,
       );
+    });
+
+    test('WeatherThemeController.resolveEffectiveWmoCode suppresses false zero-precip rain and classifies ambience', () {
+      // Zero precipitation drizzle falls back to cloud cover / clear
+      expect(
+        WeatherThemeController.resolveEffectiveWmoCode(
+          rawCode: 51,
+          precipitationMm: 0.0,
+          cloudCover: 85,
+        ),
+        3,
+      );
+      expect(
+        WeatherThemeController.resolveEffectiveWmoCode(
+          rawCode: 80,
+          precipitationMm: 0.0,
+          cloudCover: 45,
+        ),
+        2,
+      );
+      expect(
+        WeatherThemeController.resolveEffectiveWmoCode(
+          rawCode: 61,
+          precipitationMm: 0.0,
+          cloudCover: 10,
+        ),
+        0,
+      );
+      // Actual rain is kept; heavy precipitation upgrades to 65
+      expect(
+        WeatherThemeController.resolveEffectiveWmoCode(
+          rawCode: 61,
+          precipitationMm: 0.8,
+          cloudCover: 90,
+        ),
+        61,
+      );
+      expect(
+        WeatherThemeController.resolveEffectiveWmoCode(
+          rawCode: 61,
+          precipitationMm: 4.2,
+          cloudCover: 100,
+        ),
+        65,
+      );
+
+      final now = DateTime.now();
+      WeatherAmbience ambienceFor(int code, {bool isDay = true}) =>
+          WeatherThemeInfo(
+            code: code,
+            isDay: isDay,
+            label: '',
+            seedColor: const Color(0xFF000000),
+            updatedAt: now,
+          ).ambience;
+
+      expect(ambienceFor(0, isDay: true), WeatherAmbience.sunny);
+      expect(ambienceFor(0, isDay: false), WeatherAmbience.clearNight);
+      expect(ambienceFor(3), WeatherAmbience.cloudy);
+      expect(ambienceFor(53), WeatherAmbience.lightRain);
+      expect(ambienceFor(65), WeatherAmbience.heavyRain);
+      expect(ambienceFor(95), WeatherAmbience.thunderstorm);
+      expect(ambienceFor(73), WeatherAmbience.snowy);
+    });
+
+    test('HistoryPage.sortEvents orders by newest or oldest timestamp', () {
+      const s1 = Song(
+        videoId: 'v1',
+        title: 'First',
+        artist: 'Artist',
+        thumbnailUrl: '',
+      );
+      const s2 = Song(
+        videoId: 'v2',
+        title: 'Second',
+        artist: 'Artist',
+        thumbnailUrl: '',
+      );
+      const s3 = Song(
+        videoId: 'v3',
+        title: 'Third',
+        artist: 'Artist',
+        thumbnailUrl: '',
+      );
+      final events = [
+        PlayEvent(
+          song: s2,
+          timestamp: DateTime(2026, 6, 2, 12),
+          listenedSeconds: 180,
+        ),
+        PlayEvent(
+          song: s1,
+          timestamp: DateTime(2026, 6, 1, 12),
+          listenedSeconds: 180,
+        ),
+        PlayEvent(
+          song: s3,
+          timestamp: DateTime(2026, 6, 3, 12),
+          listenedSeconds: 180,
+        ),
+      ];
+
+      final newest = HistoryPage.sortEvents(events, newestFirst: true);
+      expect(newest.map((e) => e.song.videoId).toList(), ['v3', 'v2', 'v1']);
+
+      final oldest = HistoryPage.sortEvents(events, newestFirst: false);
+      expect(oldest.map((e) => e.song.videoId).toList(), ['v1', 'v2', 'v3']);
+    });
+
+    test('shareCardCatalogCode returns deterministic 6-char uppercase hex', () {
+      final a = shareCardCatalogCode('qU9mHegkTc4');
+      final b = shareCardCatalogCode('qU9mHegkTc4');
+      final c = shareCardCatalogCode('dQw4w9WgXcQ');
+      expect(a, b);
+      expect(a, isNot(c));
+      expect(RegExp(r'^[0-9A-F]{6}$').hasMatch(a), isTrue);
+      expect(RegExp(r'^[0-9A-F]{6}$').hasMatch(shareCardCatalogCode('')), isTrue);
     });
 
     test('Data saver lowers artwork resolution and restores cleanly when disabled', () async {

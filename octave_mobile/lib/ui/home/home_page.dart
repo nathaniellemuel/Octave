@@ -20,7 +20,7 @@ import '../widgets/christmas_snow_overlay.dart';
 import '../widgets/expressive_refresh_indicator.dart';
 import '../widgets/octave_logo.dart';
 import '../widgets/song_tile.dart';
-import '../widgets/weather_rain_overlay.dart';
+import '../widgets/weather_ambience_overlay.dart';
 import '../wrapped/wrapped_home_card.dart';
 
 String greetingForHour(int hour) {
@@ -228,12 +228,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final engineError = context.select<YouTubeEngine, String?>((e) => e.error);
-    final showRain = context.select<SettingsController, bool>(
+    final weatherAmbience = context.select<SettingsController, bool>(
           (s) => s.weatherTheme,
-        ) &&
-        context.select<WeatherThemeController, bool>(
-          (w) => w.info?.isRaining ?? false,
-        );
+        )
+        ? context.select<WeatherThemeController, WeatherAmbience>(
+            (w) => w.info?.ambience ?? WeatherAmbience.none,
+          )
+        : WeatherAmbience.none;
     final player = context.read<PlayerController>();
 
     return Stack(
@@ -315,14 +316,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     forceRefresh: true,
                     moodParams: _selectedMoodParams,
                   ),
-                  child: _buildBody(theme, player),
+                  child: Builder(
+                    builder: (ctx) => _buildBody(ctx, theme, player),
+                  ),
                 ),
               ),
             ],
           ),
         ),
         Positioned.fill(
-          child: WeatherRainOverlay(active: showRain),
+          child: WeatherAmbienceOverlay(ambience: weatherAmbience),
         ),
         Positioned.fill(
           child: ChristmasSnowOverlay(
@@ -333,13 +336,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildBody(ThemeData theme, PlayerController player) {
+  Widget _buildBody(
+    BuildContext scrollContext,
+    ThemeData theme,
+    PlayerController player,
+  ) {
     if (_loading && _feed == null) {
       return _HomeSkeleton(theme: theme);
     }
 
     if (_error != null && (_feed == null || _feed!.sections.isEmpty)) {
       return ListView(
+        physics: ExpressiveRefreshIndicator.physicsOf(scrollContext),
         children: [
           const SizedBox(height: 100),
           Icon(
@@ -473,9 +481,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
     return CustomScrollView(
       scrollCacheExtent: const ScrollCacheExtent.pixels(900),
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: ClampingScrollPhysics(),
-      ),
+      physics: ExpressiveRefreshIndicator.physicsOf(scrollContext),
       slivers: [
         SliverPadding(
           padding: const EdgeInsets.only(bottom: 112),

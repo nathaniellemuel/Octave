@@ -89,11 +89,10 @@ class _StoragePageState extends State<StoragePage> {
           ? const Center(child: CircularProgressIndicator())
           : ExpressiveRefreshIndicator(
               onRefresh: _refresh,
-              child: ListView(
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: ClampingScrollPhysics(),
-                ),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
+              child: Builder(
+                builder: (scrollCtx) => ListView(
+                  physics: ExpressiveRefreshIndicator.physicsOf(scrollCtx),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 36),
                 children: [
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.baseline,
@@ -195,6 +194,7 @@ class _StoragePageState extends State<StoragePage> {
                     ),
                   ),
                 ],
+              ),
               ),
             ),
     );

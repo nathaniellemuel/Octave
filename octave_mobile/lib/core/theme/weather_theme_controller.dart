@@ -13,6 +13,17 @@ enum WeatherRefreshStatus {
   networkError,
 }
 
+enum WeatherAmbience {
+  none,
+  sunny,
+  clearNight,
+  cloudy,
+  lightRain,
+  heavyRain,
+  thunderstorm,
+  snowy,
+}
+
 class WeatherThemeInfo {
   const WeatherThemeInfo({
     required this.code,
@@ -28,10 +39,32 @@ class WeatherThemeInfo {
   final Color seedColor;
   final DateTime updatedAt;
 
+  WeatherAmbience get ambience {
+    if (code == 0 || code == 1) {
+      return isDay ? WeatherAmbience.sunny : WeatherAmbience.clearNight;
+    }
+    if (code == 2 || code == 3 || code == 45 || code == 48) {
+      return WeatherAmbience.cloudy;
+    }
+    if ((code >= 51 && code <= 57) || code == 61 || code == 66 || code == 80) {
+      return WeatherAmbience.lightRain;
+    }
+    if (code == 63 || code == 65 || code == 67 || code == 81 || code == 82) {
+      return WeatherAmbience.heavyRain;
+    }
+    if (code >= 95 && code <= 99) {
+      return WeatherAmbience.thunderstorm;
+    }
+    if ((code >= 71 && code <= 77) || code == 85 || code == 86) {
+      return WeatherAmbience.snowy;
+    }
+    return WeatherAmbience.none;
+  }
+
   bool get isRaining =>
-      (code >= 51 && code <= 67) ||
-      (code >= 80 && code <= 82) ||
-      (code >= 95 && code <= 99);
+      ambience == WeatherAmbience.lightRain ||
+      ambience == WeatherAmbience.heavyRain ||
+      ambience == WeatherAmbience.thunderstorm;
 }
 
 class WeatherThemeController extends ChangeNotifier {
@@ -46,6 +79,29 @@ class WeatherThemeController extends ChangeNotifier {
   WeatherThemeInfo? get info => _info;
   bool get loading => _loading;
   Color? get activeSeedColor => _info?.seedColor;
+
+  static int resolveEffectiveWmoCode({
+    required int rawCode,
+    double? precipitationMm,
+    int? cloudCover,
+  }) {
+    final isLightPrecipCode =
+        (rawCode >= 51 && rawCode <= 57) || rawCode == 61 || rawCode == 80;
+    if (isLightPrecipCode &&
+        precipitationMm != null &&
+        precipitationMm <= 0.05) {
+      final clouds = cloudCover ?? 0;
+      if (clouds >= 70) return 3;
+      if (clouds >= 30) return 2;
+      return 0;
+    }
+    final isRainCode =
+        (rawCode >= 51 && rawCode <= 67) || (rawCode >= 80 && rawCode <= 82);
+    if (isRainCode && precipitationMm != null && precipitationMm >= 2.5) {
+      return 65;
+    }
+    return rawCode;
+  }
 
   static ({String label, Color color}) mapWmoCode(
     int code, {
@@ -67,6 +123,9 @@ class WeatherThemeController extends ChangeNotifier {
     }
     if (code >= 51 && code <= 57) {
       return (label: 'Drizzle', color: const Color(0xFF29B6F6));
+    }
+    if (code == 65 || code == 67 || code == 82) {
+      return (label: 'Heavy rain', color: const Color(0xFF1565C0));
     }
     if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) {
       return (label: 'Rainy', color: const Color(0xFF1E88E5));
@@ -109,6 +168,7 @@ class WeatherThemeController extends ChangeNotifier {
 
   Future<WeatherRefreshStatus> refresh({
     bool requestPermission = false,
+    bool forceFresh = false,
     http.Client? client,
   }) async {
     if (_loading) return WeatherRefreshStatus.updated;
@@ -133,6 +193,7 @@ class WeatherThemeController extends ChangeNotifier {
 
       final loc = await _powerChannel.invokeMapMethod<String, dynamic>(
         'getLastLocation',
+        {'forceFresh': forceFresh},
       );
       final lat = (loc?['lat'] as num?)?.toDouble();
       final lon = (loc?['lon'] as num?)?.toDouble();
@@ -144,9 +205,10 @@ class WeatherThemeController extends ChangeNotifier {
         'https://api.open-meteo.com/v1/forecast'
         '?latitude=${lat.toStringAsFixed(3)}'
         '&longitude=${lon.toStringAsFixed(3)}'
-        '&current=weather_code,is_day',
+        '&current=weather_code,is_day,precipitation,rain,showers,cloud_cover',
       );
-      final resp = await httpClient.get(uri).timeout(const Duration(seconds: 10));
+      final resp =
+          await httpClient.get(uri).timeout(const Duration(seconds: 10));
       if (resp.statusCode != 200) {
         return WeatherRefreshStatus.networkError;
       }
@@ -156,8 +218,22 @@ class WeatherThemeController extends ChangeNotifier {
       final current = decoded['current'];
       if (current is! Map) return WeatherRefreshStatus.networkError;
 
-      final code = (current['weather_code'] as num?)?.toInt() ?? 0;
+      final rawCode = (current['weather_code'] as num?)?.toInt() ?? 0;
       final isDay = ((current['is_day'] as num?)?.toInt() ?? 1) == 1;
+      final precipField = (current['precipitation'] as num?)?.toDouble();
+      final rainField = (current['rain'] as num?)?.toDouble();
+      final showersField = (current['showers'] as num?)?.toDouble();
+      final double? precip = precipField ??
+          (rainField != null || showersField != null
+              ? (rainField ?? 0.0) + (showersField ?? 0.0)
+              : null);
+      final cloudCover = (current['cloud_cover'] as num?)?.toInt();
+
+      final code = resolveEffectiveWmoCode(
+        rawCode: rawCode,
+        precipitationMm: precip,
+        cloudCover: cloudCover,
+      );
       final mapped = mapWmoCode(code, isDay: isDay);
       final now = DateTime.now();
 

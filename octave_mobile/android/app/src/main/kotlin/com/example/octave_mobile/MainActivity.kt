@@ -14,6 +14,7 @@ import android.media.audiofx.Equalizer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
@@ -453,6 +454,7 @@ class MainActivity : AudioServiceActivity() {
                         }
                     }
                     "getLastLocation" -> {
+                        val forceFresh = call.argument<Boolean>("forceFresh") ?: false
                         val hasCoarse = ContextCompat.checkSelfPermission(
                             this,
                             Manifest.permission.ACCESS_COARSE_LOCATION
@@ -486,7 +488,12 @@ class MainActivity : AudioServiceActivity() {
                                 } catch (_: Throwable) {
                                 }
                             }
-                            if (best != null) {
+                            val nowMs = System.currentTimeMillis()
+                            val isFresh = best != null &&
+                                (nowMs - best!!.time) <= 10L * 60L * 1000L &&
+                                best!!.accuracy <= 2500f
+
+                            if (!forceFresh && isFresh) {
                                 result.success(
                                     mapOf(
                                         "lat" to best!!.latitude,
@@ -494,27 +501,78 @@ class MainActivity : AudioServiceActivity() {
                                     )
                                 )
                             } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                try {
-                                    val targetProvider = if (lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)) {
+                                val targetProvider = when {
+                                    lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) ->
                                         LocationManager.NETWORK_PROVIDER
-                                    } else {
+                                    lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ->
                                         LocationManager.GPS_PROVIDER
+                                    else -> null
+                                }
+                                if (targetProvider == null) {
+                                    if (best != null) {
+                                        result.success(
+                                            mapOf("lat" to best!!.latitude, "lon" to best!!.longitude)
+                                        )
+                                    } else {
+                                        result.success(null)
                                     }
-                                    lm.getCurrentLocation(targetProvider, null, mainExecutor) { loc ->
-                                        if (loc != null) {
-                                            result.success(
-                                                mapOf(
-                                                    "lat" to loc.latitude,
-                                                    "lon" to loc.longitude
+                                } else {
+                                    val replied = AtomicBoolean(false)
+                                    val cancelSignal = CancellationSignal()
+                                    val fallback = best
+                                    val timeoutRunnable = Runnable {
+                                        if (replied.compareAndSet(false, true)) {
+                                            try {
+                                                cancelSignal.cancel()
+                                            } catch (_: Throwable) {
+                                            }
+                                            if (fallback != null) {
+                                                result.success(
+                                                    mapOf("lat" to fallback.latitude, "lon" to fallback.longitude)
                                                 )
-                                            )
-                                        } else {
-                                            result.success(null)
+                                            } else {
+                                                result.success(null)
+                                            }
                                         }
                                     }
-                                } catch (_: Throwable) {
-                                    result.success(null)
+                                    mainHandler.postDelayed(timeoutRunnable, 5000L)
+                                    try {
+                                        lm.getCurrentLocation(targetProvider, cancelSignal, mainExecutor) { loc ->
+                                            mainHandler.removeCallbacks(timeoutRunnable)
+                                            if (replied.compareAndSet(false, true)) {
+                                                val chosen = loc ?: fallback
+                                                if (chosen != null) {
+                                                    result.success(
+                                                        mapOf(
+                                                            "lat" to chosen.latitude,
+                                                            "lon" to chosen.longitude
+                                                        )
+                                                    )
+                                                } else {
+                                                    result.success(null)
+                                                }
+                                            }
+                                        }
+                                    } catch (_: Throwable) {
+                                        mainHandler.removeCallbacks(timeoutRunnable)
+                                        if (replied.compareAndSet(false, true)) {
+                                            if (fallback != null) {
+                                                result.success(
+                                                    mapOf("lat" to fallback.latitude, "lon" to fallback.longitude)
+                                                )
+                                            } else {
+                                                result.success(null)
+                                            }
+                                        }
+                                    }
                                 }
+                            } else if (best != null) {
+                                result.success(
+                                    mapOf(
+                                        "lat" to best!!.latitude,
+                                        "lon" to best!!.longitude
+                                    )
+                                )
                             } else {
                                 result.success(null)
                             }

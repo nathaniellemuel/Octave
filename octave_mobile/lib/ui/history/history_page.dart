@@ -9,12 +9,26 @@ class HistoryPage extends StatefulWidget {
 
   final VoidCallback? onViewDownloads;
 
+  static List<PlayEvent> sortEvents(
+    List<PlayEvent> events, {
+    required bool newestFirst,
+  }) {
+    final sorted = List<PlayEvent>.from(events);
+    sorted.sort(
+      (a, b) => newestFirst
+          ? b.timestamp.compareTo(a.timestamp)
+          : a.timestamp.compareTo(b.timestamp),
+    );
+    return sorted;
+  }
+
   @override
   State<HistoryPage> createState() => _HistoryPageState();
 }
 
 class _HistoryPageState extends State<HistoryPage> {
   String _query = '';
+  bool _newestFirst = true;
 
   String _bucketLabel(DateTime dt, DateTime now) {
     final today = DateTime(now.year, now.month, now.day);
@@ -41,8 +55,13 @@ class _HistoryPageState extends State<HistoryPage> {
                 e.song.artist.toLowerCase().contains(q);
           }).toList();
 
+    final sorted = HistoryPage.sortEvents(
+      filtered,
+      newestFirst: _newestFirst,
+    );
+
     final groups = <String, List<PlayEvent>>{};
-    for (final ev in filtered) {
+    for (final ev in sorted) {
       final label = _bucketLabel(ev.timestamp, now);
       groups.putIfAbsent(label, () => []).add(ev);
     }
@@ -116,11 +135,37 @@ class _HistoryPageState extends State<HistoryPage> {
           : Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
                   child: SearchBar(
                     hintText: 'Filter history',
                     leading: const Icon(Icons.search_rounded),
                     onChanged: (v) => setState(() => _query = v),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+                  child: Row(
+                    children: [
+                      Text(
+                        '${sorted.length} ${sorted.length == 1 ? 'play' : 'plays'}',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const Spacer(),
+                      ActionChip(
+                        visualDensity: VisualDensity.compact,
+                        avatar: Icon(
+                          _newestFirst
+                              ? Icons.arrow_downward_rounded
+                              : Icons.arrow_upward_rounded,
+                          size: 16,
+                        ),
+                        label: Text(_newestFirst ? 'Newest' : 'Oldest'),
+                        onPressed: () =>
+                            setState(() => _newestFirst = !_newestFirst),
+                      ),
+                    ],
                   ),
                 ),
                 Expanded(

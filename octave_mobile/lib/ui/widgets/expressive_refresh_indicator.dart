@@ -16,18 +16,126 @@ class ExpressiveRefreshIndicator extends StatefulWidget {
   final double triggerDistance;
   final double maxPullDistance;
 
+  static ScrollPhysics physicsOf(BuildContext context) {
+    final scope =
+        context.dependOnInheritedWidgetOfExactType<_PullRefreshScope>();
+    if (scope != null) {
+      return _PullCancelScrollPhysics(bridge: scope.bridge);
+    }
+    return const AlwaysScrollableScrollPhysics(
+      parent: ClampingScrollPhysics(),
+    );
+  }
+
   @override
   State<ExpressiveRefreshIndicator> createState() =>
       _ExpressiveRefreshIndicatorState();
+}
+
+class _PullRefreshBridge {
+  _PullRefreshBridge({
+    required this.onAddPull,
+    required this.onRetractPull,
+    required this.onRelease,
+    required this.isLockedGetter,
+  });
+
+  final void Function(double delta) onAddPull;
+  final void Function(double delta) onRetractPull;
+  final VoidCallback onRelease;
+  final bool Function() isLockedGetter;
+
+  final ValueNotifier<double> pullOffset = ValueNotifier<double>(0.0);
+  bool canceledInDrag = false;
+
+  bool get isLocked => isLockedGetter();
+
+  void dispose() {
+    pullOffset.dispose();
+  }
+}
+
+class _PullRefreshScope extends InheritedWidget {
+  const _PullRefreshScope({
+    required this.bridge,
+    required super.child,
+  });
+
+  final _PullRefreshBridge bridge;
+
+  @override
+  bool updateShouldNotify(covariant _PullRefreshScope oldWidget) =>
+      oldWidget.bridge != bridge;
+}
+
+class _PullCancelScrollBehavior extends MaterialScrollBehavior {
+  const _PullCancelScrollBehavior(this.bridge);
+
+  final _PullRefreshBridge bridge;
+
+  @override
+  ScrollPhysics getScrollPhysics(BuildContext context) {
+    return _PullCancelScrollPhysics(bridge: bridge);
+  }
+}
+
+class _PullCancelScrollPhysics extends AlwaysScrollableScrollPhysics {
+  const _PullCancelScrollPhysics({
+    required this.bridge,
+    super.parent = const ClampingScrollPhysics(),
+  });
+
+  final _PullRefreshBridge bridge;
+
+  @override
+  _PullCancelScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return _PullCancelScrollPhysics(
+      bridge: bridge,
+      parent: buildParent(ancestor),
+    );
+  }
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
+    if (position.axis != Axis.vertical) {
+      return super.applyPhysicsToUserOffset(position, offset);
+    }
+    if (bridge.isLocked || bridge.canceledInDrag) {
+      return 0.0;
+    }
+    if (position.pixels <= position.minScrollExtent + 0.5 && offset > 0) {
+      bridge.onAddPull(offset * 0.65);
+      return 0.0;
+    }
+    if (bridge.pullOffset.value > 0 && offset < 0) {
+      bridge.onRetractPull(-offset);
+      return 0.0;
+    }
+    return super.applyPhysicsToUserOffset(position, offset);
+  }
+
+  @override
+  Simulation? createBallisticSimulation(
+    ScrollMetrics position,
+    double velocity,
+  ) {
+    if (position.axis == Axis.vertical &&
+        (bridge.pullOffset.value > 0 ||
+            bridge.canceledInDrag ||
+            bridge.isLocked)) {
+      return null;
+    }
+    return super.createBallisticSimulation(position, velocity);
+  }
 }
 
 class _ExpressiveRefreshIndicatorState extends State<ExpressiveRefreshIndicator>
     with TickerProviderStateMixin {
   late final AnimationController _spinController;
   late final AnimationController _settleController;
+  late final _PullRefreshBridge _bridge;
   Animation<double>? _settleAnim;
 
-  double _pullOffset = 0;
   double _baseRotation = 0;
   bool _refreshing = false;
   bool _settling = false;
@@ -36,6 +144,12 @@ class _ExpressiveRefreshIndicatorState extends State<ExpressiveRefreshIndicator>
   @override
   void initState() {
     super.initState();
+    _bridge = _PullRefreshBridge(
+      onAddPull: _addPull,
+      onRetractPull: _retractPull,
+      onRelease: _handlePointerRelease,
+      isLockedGetter: () => _refreshing || _settling,
+    );
     _spinController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1150),
@@ -47,7 +161,7 @@ class _ExpressiveRefreshIndicatorState extends State<ExpressiveRefreshIndicator>
       ..addListener(() {
         final anim = _settleAnim;
         if (anim != null && mounted) {
-          setState(() => _pullOffset = anim.value);
+          _bridge.pullOffset.value = anim.value;
         }
       })
       ..addStatusListener((status) {
@@ -64,7 +178,48 @@ class _ExpressiveRefreshIndicatorState extends State<ExpressiveRefreshIndicator>
   void dispose() {
     _spinController.dispose();
     _settleController.dispose();
+    _bridge.dispose();
     super.dispose();
+  }
+
+  void _addPull(double delta) {
+    if (_refreshing || _settling) return;
+    _settleController.stop();
+    final next =
+        (_bridge.pullOffset.value + delta).clamp(0.0, widget.maxPullDistance);
+    if (next >= widget.triggerDistance && !_armedHaptic) {
+      _armedHaptic = true;
+      HapticFeedback.selectionClick();
+    }
+    if ((next - _bridge.pullOffset.value).abs() > 0.15) {
+      _bridge.pullOffset.value = next;
+    }
+  }
+
+  void _retractPull(double delta) {
+    if (_refreshing || _settling) return;
+    final next =
+        (_bridge.pullOffset.value - delta).clamp(0.0, widget.maxPullDistance);
+    if (next < widget.triggerDistance * 0.85 && _armedHaptic) {
+      _armedHaptic = false;
+    }
+    _bridge.pullOffset.value = next;
+    if (next <= 0.0) {
+      _bridge.canceledInDrag = true;
+    }
+  }
+
+  void _handlePointerRelease() {
+    _bridge.canceledInDrag = false;
+    if (_refreshing) return;
+    final current = _bridge.pullOffset.value;
+    if (current <= 0) return;
+    if (current >= widget.triggerDistance) {
+      _startRefresh();
+    } else {
+      _armedHaptic = false;
+      _animatePullTo(0);
+    }
   }
 
   void _animatePullTo(double target) {
@@ -72,7 +227,10 @@ class _ExpressiveRefreshIndicatorState extends State<ExpressiveRefreshIndicator>
     if (!_settling && mounted) {
       setState(() => _settling = true);
     }
-    _settleAnim = Tween<double>(begin: _pullOffset, end: target).animate(
+    _settleAnim = Tween<double>(
+      begin: _bridge.pullOffset.value,
+      end: target,
+    ).animate(
       CurvedAnimation(
         parent: _settleController,
         curve: Curves.easeOutCubic,
@@ -87,7 +245,8 @@ class _ExpressiveRefreshIndicatorState extends State<ExpressiveRefreshIndicator>
     if (_refreshing) return;
     setState(() {
       _refreshing = true;
-      _baseRotation = (_pullOffset / widget.triggerDistance) * math.pi * 1.25;
+      _baseRotation =
+          (_bridge.pullOffset.value / widget.triggerDistance) * math.pi * 1.25;
     });
     _spinController.repeat();
     _animatePullTo(widget.triggerDistance * 0.78);
@@ -105,138 +264,100 @@ class _ExpressiveRefreshIndicatorState extends State<ExpressiveRefreshIndicator>
     }
   }
 
-  void _updatePull(double next) {
-    final clamped = next.clamp(0.0, widget.maxPullDistance);
-    if (clamped >= widget.triggerDistance && !_armedHaptic) {
-      _armedHaptic = true;
-      HapticFeedback.selectionClick();
-    } else if (clamped < widget.triggerDistance * 0.85 && _armedHaptic) {
-      _armedHaptic = false;
-    }
-    if ((clamped - _pullOffset).abs() > 0.2) {
-      setState(() => _pullOffset = clamped);
-    }
-  }
-
-  bool _handleScroll(ScrollNotification notification) {
-    if (notification.depth != 0) return false;
-
-    if (notification is ScrollStartNotification) {
-      if (!_refreshing) {
-        _settleController.stop();
-      }
-      return false;
-    }
-
-    if (notification is OverscrollNotification) {
-      if (!_refreshing &&
-          notification.overscroll < 0 &&
-          notification.metrics.pixels <= 0 &&
-          notification.dragDetails != null) {
-        _updatePull(_pullOffset + (-notification.overscroll * 0.65));
-      }
-      return false;
-    }
-
-    if (notification is ScrollUpdateNotification) {
-      if (!_refreshing) {
-        if (notification.metrics.pixels < 0) {
-          _updatePull(-notification.metrics.pixels * 0.85);
-        } else if (_pullOffset > 0 && (notification.scrollDelta ?? 0) > 0) {
-          _updatePull(_pullOffset - notification.scrollDelta!);
-        }
-      }
-      return false;
-    }
-
-    if (notification is ScrollEndNotification) {
-      if (!_refreshing && _pullOffset > 0) {
-        if (_pullOffset >= widget.triggerDistance) {
-          _startRefresh();
-        } else {
-          _armedHaptic = false;
-          _animatePullTo(0);
-        }
-      }
-      return false;
-    }
-
-    return false;
-  }
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final progress = (_pullOffset / widget.triggerDistance).clamp(0.0, 1.35);
-    final visible = _pullOffset > 1.0 || _refreshing;
 
-    return Stack(
-      children: [
-        NotificationListener<OverscrollIndicatorNotification>(
-          onNotification: (overscroll) {
-            if (overscroll.leading) {
-              overscroll.disallowIndicator();
-            }
-            return false;
-          },
-          child: NotificationListener<ScrollNotification>(
-            onNotification: _handleScroll,
-            child: AbsorbPointer(
-              absorbing: _refreshing || _settling,
-              child: widget.child,
-            ),
-          ),
-        ),
-        if (visible)
-          Positioned(
-            top: (_pullOffset - 26).clamp(-26.0, 88.0),
-            left: 0,
-            right: 0,
-            child: IgnorePointer(
-              child: Center(
-                child: AnimatedBuilder(
-                  animation: _spinController,
-                  builder: (ctx, _) {
-                    final scale = _refreshing
-                        ? 1.0
-                        : (0.45 + 0.55 * progress.clamp(0.0, 1.0));
-                    final opacity = _refreshing
-                        ? 1.0
-                        : (progress * 1.4).clamp(0.0, 1.0);
-                    final rotation = _refreshing
-                        ? _baseRotation + _spinController.value * math.pi * 2
-                        : progress * math.pi * 1.25;
-                    final morphPhase = _refreshing ? _spinController.value : 0.0;
-
-                    return Opacity(
-                      opacity: opacity,
-                      child: Transform.scale(
-                        scale: scale,
-                        child: Material(
-                          elevation: 3,
-                          shadowColor: Colors.black.withValues(alpha: 0.28),
-                          shape: const CircleBorder(),
-                          color: cs.primary,
-                          child: SizedBox(
-                            width: 46,
-                            height: 46,
-                            child: CustomPaint(
-                              painter: _ScallopedExpressivePainter(
-                                color: cs.onPrimary,
-                                rotation: rotation,
-                                morphPhase: morphPhase,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+    return _PullRefreshScope(
+      bridge: _bridge,
+      child: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: (_) {
+          _bridge.canceledInDrag = false;
+        },
+        onPointerUp: (_) => _handlePointerRelease(),
+        onPointerCancel: (_) => _handlePointerRelease(),
+        child: Stack(
+          children: [
+            NotificationListener<OverscrollIndicatorNotification>(
+              onNotification: (overscroll) {
+                if (overscroll.leading) {
+                  overscroll.disallowIndicator();
+                }
+                return false;
+              },
+              child: ScrollConfiguration(
+                behavior: _PullCancelScrollBehavior(_bridge),
+                child: AbsorbPointer(
+                  absorbing: _refreshing || _settling,
+                  child: widget.child,
                 ),
               ),
             ),
-          ),
-      ],
+            ValueListenableBuilder<double>(
+              valueListenable: _bridge.pullOffset,
+              builder: (ctx, pullOffset, _) {
+                final visible = pullOffset > 1.0 || _refreshing;
+                if (!visible) return const SizedBox.shrink();
+                final progress =
+                    (pullOffset / widget.triggerDistance).clamp(0.0, 1.35);
+
+                return Positioned(
+                  top: (pullOffset - 26).clamp(-26.0, 88.0),
+                  left: 0,
+                  right: 0,
+                  child: IgnorePointer(
+                    child: Center(
+                      child: AnimatedBuilder(
+                        animation: _spinController,
+                        builder: (ctx, _) {
+                          final scale = _refreshing
+                              ? 1.0
+                              : (0.45 + 0.55 * progress.clamp(0.0, 1.0));
+                          final opacity = _refreshing
+                              ? 1.0
+                              : (progress * 1.4).clamp(0.0, 1.0);
+                          final rotation = _refreshing
+                              ? _baseRotation +
+                                  _spinController.value * math.pi * 2
+                              : progress * math.pi * 1.25;
+                          final morphPhase =
+                              _refreshing ? _spinController.value : 0.0;
+
+                          return Opacity(
+                            opacity: opacity,
+                            child: Transform.scale(
+                              scale: scale,
+                              child: Material(
+                                elevation: 3,
+                                shadowColor:
+                                    Colors.black.withValues(alpha: 0.28),
+                                shape: const CircleBorder(),
+                                color: cs.primary,
+                                child: SizedBox(
+                                  width: 46,
+                                  height: 46,
+                                  child: CustomPaint(
+                                    painter: _ScallopedExpressivePainter(
+                                      color: cs.onPrimary,
+                                      rotation: rotation,
+                                      morphPhase: morphPhase,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
